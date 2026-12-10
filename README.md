@@ -1,81 +1,96 @@
 # mc-evolnes
 
-Rancangan extension Pi untuk **evolusi harness Level 1**: bobot model tidak diubah; yang berkembang adalah memory, skill, prompt, workflow, tool policy, parameter runtime, dan—pada tahap lanjut—kode extension di luar protected core.
+Rancangan extension Pi dan protected supervisor untuk **evolusi harness Level 1**: bobot model tidak diubah; yang berkembang adalah memory, skill, prompt, workflow deklaratif, tool policy, parameter runtime, dan—pada fase lanjut—kode non-protected.
 
-> **Status: desain awal.** Belum ada implementation source, benchmark runner, atau evaluator yang berjalan. Angka ambang dan ukuran portfolio di dokumen adalah engineering defaults yang harus dikalibrasi, bukan klaim hasil eksperimen.
+> **Status: spesifikasi / Fase 0.** Belum ada implementation source, benchmark runner, evaluator, atau hasil eksperimen. Portfolio, ambang, dan ukuran sample adalah initial defaults yang harus divalidasi/dikalibrasi. `benchmarks/examples/` berisi draft, bukan active benchmark.
 
 ## Tujuan
 
-- Agent umum, bukan hanya coding agent.
-- Pembelajaran dapat dipindahkan lintas project melalui scope yang eksplisit.
-- Otomatis penuh di dalam batas keamanan, termasuk evolusi kode pada fase akhir.
-- Semua promosi berbasis bukti, evaluasi terisolasi, canary, audit, dan rollback.
-- Trajectory yang terverifikasi dapat diekspor sebagai bahan SFT/preference/RL di masa depan.
+- Agent umum dengan enam domain profiles, bukan hanya coding agent.
+- Pembelajaran berpindah lintas project melalui scope, sanitasi, provenance, dan transfer evidence.
+- Otomatis penuh untuk perubahan yang eligible; kode hanya full-auto dengan sandbox backend yang terbukti.
+- Produksi nyata menghasilkan evidence melalui lightweight verifiers dan replay, bukan mengandalkan self-report.
+- Promosi berbasis independent evidence, evaluasi terisolasi, uncertainty, canary, audit, dan rollback.
+- Trajectory terverifikasi dapat diekspor sebagai SFT/preference/RL dengan privacy/license/decontamination controls.
 
 ## Enam komponen
 
-1. **Skill library** — prosedur reusable yang telah melewati verifikasi dan transfer test.
-2. **Reflection memory** — diagnosis kegagalan dan perbaikan yang diuji melalui replay.
+1. **Skill library** — prosedur reusable yang lolos repeated verification dan transfer test.
+2. **Reflection memory** — diagnosis/remedy yang diuji pada replay dan similar-but-different tasks.
 3. **Knowledge store** — fakta berversi dengan provenance, scope, trust, dan masa berlaku.
 4. **Harness evolution** — kandidat perubahan pada genome/harness yang immutable.
-5. **Verifier dan benchmark** — bukti outcome, bukan sekadar penilaian bahasa.
-6. **Promotion gate dan log** — gerbang deterministik, canary, watchdog, dan audit.
+5. **Verifier dan benchmark** — production evidence, executable/final-state checks, oracle, negative controls, dan paired evaluation.
+6. **Promotion gate dan log** — deterministic/statistical gate, approvals, canary, watchdog, rollback, dan audit.
 
 ## Arsitektur ringkas
 
 ```text
-                         PROTECTED CONTROL PLANE
-             policy · verifier registry · gate · watchdog · rollback
-                                      │
-USER TASK                             │
-   │                                  │
-   ▼                                  ▼
-INNER LOOP                       OUTER LOOP
-route domain                     propose one mutation
-   → freeze snapshot                → static + sandbox checks
-   → recall memory                  → dev/heldout evaluation
-   → act with tools                 → deterministic gate
-   → verify outcome                 → scoped canary
-   → persist trace                  → promote / reject / rollback
-   → queue reflection               → post-promotion review
-   → candidate memory/skill         → monitor + audit
+                    PROTECTED SUPERVISOR / CONTROL PLANE
+        policy · gate · approvals · deployment · watchdog · rollback
+                              │ narrow APIs
+              ┌───────────────┴────────────────┐
+              │                                │
+       ISOLATED EVALUATOR                EVOLUTION PROPOSER
+       tasks · verifiers                  one semantic mutation
+       oracle · statistics                failure clusters · diffs
+              │                                │ proposal only
+              ▼                                ▼
+USER TASK → PI CLIENT/RUNTIME → DECLARATIVE / WASM / NATIVE WORKER
+              │ freeze snapshot → recall → act → verify
+              │ trace → outcome → reflection queue → scoped curator
+              └─────────────── candidate/evaluation reports ───────→ GATE
 ```
 
-Learner/evolver mengusulkan; evaluator mengukur; gate memutuskan. Tidak ada komponen yang boleh menjadi proposer, judge, dan promoter untuk perubahannya sendiri.
+Learner mengusulkan; evaluator mengukur; gate memutuskan. Protected supervisor, evaluator, dan candidate worker tidak berbagi in-process trust. Kode kandidat/active tidak di-import ke proses Pi.
+
+## Dua mode eksekusi kode
+
+| Mode | Perilaku |
+|---|---|
+| `sandbox.enabled=true` (default) | Full-auto code hanya jika backend target lulus isolation/resource/network/cleanup tests; backend gagal berarti fail closed. |
+| `sandbox.enabled=false` | Non-code automation tetap berjalan; build/test dan aktivasi kode memerlukan human approval per exact candidate/scope; tidak ada L5 code automation. |
+
+Tidak ada silent fallback ke host. Declarative/WASM execution dibedakan dari arbitrary Node/TypeScript. Dukungan native backend dilaporkan per OS/CPU, bukan diasumsikan universal.
 
 ## Prinsip utama
 
-- **Outcome sebelum pembelajaran.** Semua run boleh direfleksikan; hanya outcome terverifikasi yang dapat mendorong promosi.
-- **Satu perubahan semantik per kandidat.** Baseline dan kandidat dibandingkan pada snapshot yang beku.
-- **Shared core + domain profiles.** Tidak ada satu champion global yang dipaksa unggul untuk semua tugas.
-- **Bukan satu skor.** Correctness, coverage, reliability, cost, latency, safety, dan over-refusal dilaporkan terpisah.
-- **Protected core tidak berevolusi.** Benchmark, gate, security policy, rollback, dan integrity log tidak dapat ditulis evolver.
-- **Full automation bukan unattended trust.** Evolusi kode membutuhkan sandbox nyata, canary, last-known-good, dan review pasca-promosi.
-- **Tidak ada silent failure.** `unverified`, data tidak cukup, dan hasil statistik `inconclusive` tidak dianggap sukses.
+- **Outcome sebelum pembelajaran.** Semua run boleh direfleksikan; hanya evidence yang memenuhi syarat mendorong promosi.
+- **Satu perubahan semantik per kandidat.** Baseline dan kandidat dibandingkan pada frozen snapshots.
+- **Shared core + enam domain profiles.** `coding`, `research`, `data`, `files`, `stateful-api`, `general`; specialist boleh berbeda.
+- **Independent evidence, bukan repetisi semu.** Independent task families, paired intervals, minimum effect, dan heldout budget menentukan readiness.
+- **Bukan satu skor.** Correctness, answer coverage, reliability, cost, latency, safety, over-refusal, dan regression dilaporkan terpisah.
+- **Protected core tidak berevolusi.** Benchmark, gate, security policy, approvals, rollback, dan audit integrity tidak dapat ditulis evolver.
+- **Full automation bukan unattended trust.** Evolusi kode membutuhkan sandbox nyata, isolated active worker, canary, rollback, dan async review.
+- **Tidak ada silent failure.** `unverified`, insufficient data, dan `inconclusive` tidak dianggap sukses.
 
 ## Peta dokumen
 
 | Dokumen | Isi |
 |---|---|
-| [PLAN.md](PLAN.md) | Fase implementasi, entry/exit criteria, dan autonomy ladder |
+| [PLAN.md](PLAN.md) | Fase implementasi, vertical slice, entry/exit criteria, autonomy ladder |
 | [AGENTS.md](AGENTS.md) | Aturan wajib bagi coding agent yang mengubah repo |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Komponen, data plane, state machine, dan layout yang direncanakan |
-| [docs/SCHEMAS.md](docs/SCHEMAS.md) | Kontrak task, outcome, memory, candidate, dan evaluation |
-| [docs/BENCHMARK.md](docs/BENCHMARK.md) | Portfolio 60 tugas, verifier, split, dan metrik |
-| [docs/MEMORY.md](docs/MEMORY.md) | Scope, kurasi, retrieval, transfer, dan ablation |
-| [docs/EVOLUTION.md](docs/EVOLUTION.md) | Genome, mutation operators, proposer, gate, dan evolusi kode |
-| [docs/OPERATIONS.md](docs/OPERATIONS.md) | Canary, rollback, drift, re-benchmark, dan incident response |
-| [docs/SECURITY.md](docs/SECURITY.md) | Threat model, sandbox, protected paths, dan privacy |
-| [docs/PI_INTEGRATION.md](docs/PI_INTEGRATION.md) | Pemetaan ke hook dan resource API Pi |
-| [docs/DECISIONS.md](docs/DECISIONS.md) | Keputusan desain dan konsekuensinya |
-| [docs/RESEARCH.md](docs/RESEARCH.md) | Referensi penelitian dan praktik produksi |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Control/evaluation/execution planes, storage, state machine |
+| [docs/SCHEMAS.md](docs/SCHEMAS.md) | Typed contracts untuk task, evidence, execution, memory, candidate, gate, export |
+| [docs/EXECUTION.md](docs/EXECUTION.md) | Sandbox modes, execution profiles, approvals, backend matrix |
+| [docs/BENCHMARK.md](docs/BENCHMARK.md) | Seed portfolio 60, verifier registry, anti-cheat, splits, task validation |
+| [docs/EVALUATION.md](docs/EVALUATION.md) | Independent units, statistik, gate thresholds, heldout/cost budgets |
+| [docs/PRODUCTION_SIGNALS.md](docs/PRODUCTION_SIGNALS.md) | Evidence ladder dan konversi sesi nyata menjadi replay |
+| [docs/MEMORY.md](docs/MEMORY.md) | Scope, kurasi, retrieval, transfer, distribution, ablation |
+| [docs/EVOLUTION.md](docs/EVOLUTION.md) | Genome, mutation, proposer, gate, code evolution, training export |
+| [docs/OPERATIONS.md](docs/OPERATIONS.md) | Low-volume canary, rollback, drift, observability, incident response |
+| [docs/SECURITY.md](docs/SECURITY.md) | Threat model, trust boundaries, governance, risk register |
+| [docs/PI_INTEGRATION.md](docs/PI_INTEGRATION.md) | Hook/resource API Pi dan version policy |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Keputusan, konsekuensi, rejected alternatives, open decisions |
+| [docs/RESEARCH.md](docs/RESEARCH.md) | Referensi penelitian, benchmark, sandbox, dan operasi |
 
 ## Batas awal
 
 - Tidak mengubah bobot model di repository ini.
-- Tidak mengejar self-modification tanpa protected boundary.
+- Tidak mengejar self-modification tanpa protected process/capability boundary.
 - Tidak mengoptimalkan public leaderboard sebagai tujuan utama.
 - Tidak menyimpan secret, hidden chain-of-thought, atau data project lintas scope tanpa sanitasi.
-- Tidak mengaktifkan auto-promotion kode jika sandbox yang memadai belum tersedia.
+- Tidak mengaktifkan auto-code bila backend memadai tidak tersedia.
+- Tidak mengklaim auto-promotion pada seed suite bila independent-family/uncertainty requirements tidak terpenuhi.
+- Fase 5–7 adalah draft/deferred sampai vertical slice dan Fase 0–4 terbukti.
 
 Mulai dari [PLAN.md](PLAN.md), lalu baca aturan kontribusi di [AGENTS.md](AGENTS.md).

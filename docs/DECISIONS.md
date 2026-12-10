@@ -1,36 +1,52 @@
-# Keputusan desain
+# Architecture and project decisions
 
-Status:
-
-- **Accepted** — arah yang telah dipilih dalam diskusi.
-- **Baseline** — rekomendasi awal untuk diuji/dikalibrasi, bukan hasil yang sudah terbukti.
-- **Proposed** — detail teknis yang masih dapat berubah saat capability probe/prototipe.
+Status: **Accepted** = keputusan pengguna/inti; **Baseline** = keputusan kerja yang dapat direvisi dengan ADR; **Proposed** = menunggu probe/implementasi/evidence.
 
 | ID | Status | Keputusan | Konsekuensi |
 |---|---|---|---|
-| D-001 | Accepted | Evolusi Level 1 tidak mengubah bobot model. | Semua improvement harus berasal dari harness/artefak; export training dipisahkan. |
-| D-002 | Accepted | Target agent umum dan transfer lintas project. | Dibutuhkan scope, domain profiles, sanitasi, dan transfer test. |
-| D-003 | Accepted | Target akhir otomatis penuh, termasuk kode. | Sandbox, protected core, canary, rollback, dan post-promotion review wajib. |
-| D-004 | Baseline | Pisahkan inner task loop dan outer evolution loop. | Learning dari run tidak langsung mengubah champion. |
-| D-005 | Baseline | Shared core + coding/research/data/files/general profiles. | Promosi dapat lokal ke domain; champion global tidak dipaksakan. |
-| D-006 | Baseline | Outcome terverifikasi menjadi dasar promosi. | Reflection dapat dibuat dari semua run, tetapi evidence menentukan status. |
-| D-007 | Baseline | Gunakan vektor metrik dan Pareto, bukan skor tunggal. | Safety/coverage/cost tidak tersembunyi dalam rata-rata. |
-| D-008 | Proposed | Git untuk curated versioned content; SQLite di belakang store untuk trace/index/stats/queue. | Capability probe dan migration path diperlukan; raw trace tidak otomatis di-commit. |
-| D-009 | Baseline | Split `train/dev/heldout/golden/monitor`, plus `external`. | Split family-disjoint dan akses dibatasi untuk mengurangi adaptive overfitting. |
-| D-010 | Baseline | Portfolio awal 60 tugas, 24/24/12 difficulty, ≥75% deterministic. | Angka dikalibrasi dari baseline noise dan penggunaan nyata. |
-| D-011 | Baseline | Satu mutasi per kandidat dan snapshot evaluasi beku. | Attribution lebih jelas; throughput dibatasi demi validitas. |
-| D-012 | Baseline | Kode/prompt canary `offline → 5% → 25% → 100%`. | Count/domain coverage dan confidence lebih penting daripada waktu saja. |
-| D-013 | Baseline | Memory memakai shadow + scoped A/B, bukan traffic split pada shared store. | Control tidak terkontaminasi; item dapat di-quarantine terpisah. |
-| D-014 | Baseline | Watchdog membedakan abort, pause, quarantine, dan rollback. | Respons proporsional; integrity failure tetap immediate rollback. |
-| D-015 | Baseline | Continuous monitoring memakai fixed window atau sequential statistics. | Repeated peeking dengan fixed-horizon p-value dilarang. |
-| D-016 | Baseline | Benchmark wajib oracle, negative controls, reset, dan verifier audit. | Task rusak di-quarantine; pass tidak otomatis berarti benar. |
-| D-017 | Baseline | Public benchmark bukan training set evolver secara default. | Dipakai sebagai external anchor; penggunaan untuk belajar dicatat. |
-| D-018 | Accepted | Post-promotion review untuk kode bersifat asinkron, bukan persetujuan manual sebelum promosi. | Review trigger, audit, fast rollback, dan kill switch harus selalu aktif. |
-| D-019 | Baseline | Auto-code hanya aktif setelah non-code gate terkalibrasi dan sandbox nyata tersedia. | Tanpa sandbox memadai, kode kandidat tidak boleh dipromosikan otomatis. |
-| D-020 | Baseline | Ambang operasional adalah protected config yang dapat dikalibrasi, bukan genome. | Evolver tidak dapat melonggarkan syarat kelulusannya sendiri. |
+| D-001 | Accepted | Evolusi Level 1; bobot model tidak diubah. | Memory, prompt, skill, workflow, tools, parameters, dan kode non-protected adalah mutation surface. Training export terpisah. |
+| D-002 | Accepted | General agent dengan transfer lintas project. | Scope/sanitasi/transfer evidence wajib; local facts tidak otomatis global. |
+| D-003 | Accepted | Target full automation mencakup kode **hanya pada sandbox-enabled mode** dengan backend terverifikasi. | Sandbox-disabled tetap dapat proposal/evaluasi manual, tetapi execution/activation kode memerlukan human approval dan tidak mencapai L5. |
+| D-004 | Baseline | Enam komponen: skill, reflection, facts, harness evolution, verifier/benchmark, gate/audit. | Semua berada dalam frozen snapshot dan separation of powers. |
+| D-005 | Accepted | Enam domain profiles: `coding`, `research`, `data`, `files`, `stateful-api`, `general`. | Satu sumber kebenaran; interaction/safety/recovery adalah task dimensions. |
+| D-006 | Baseline | Trace, outcome, dan memory records berbeda. | Semua run dapat direfleksikan; promosi hanya dari evidence yang memenuhi syarat. |
+| D-007 | Baseline | Scope `session → project → domain → global`. | Transfer memerlukan abstraksi, privacy controls, dan evaluasi konteks berbeda. |
+| D-008 | Accepted | Outcome `pass/fail/abstain/unverified`; aggregate dapat `inconclusive`. | Unverified/data kurang bukan pass/promosi; expected abstain berbeda dari capability abstain. |
+| D-009 | Baseline | Satu semantic mutation per kandidat dengan parent/diff/hash. | Attribution, rollback, dan replay lebih dapat dipercaya. |
+| D-010 | Baseline | Seed benchmark 60 tasks: 24/24/12 difficulty, target ≥45 deterministic/executable. | Seed bukan sample-size guarantee; count dihitung dari actual task registry dan diperluas bila power kurang. |
+| D-011 | Baseline | Seed split 24 train/12 dev/12 heldout/6 golden/6 monitor; public benchmarks `external`. | Family-disjoint; heldout budget; private splits tidak otomatis masuk training export. |
+| D-012 | Accepted | Low-volume canary memakai matched counts, sticky/interleaved assignment, dan statistical readiness. | 5%/25% hanya optional exposure caps, bukan target progres atau sample requirement. |
+| D-013 | Baseline | Deterministic/executable verifiers lebih dahulu; narrow judge dikalibrasi. | Judge umum/user feedback/self-report bukan satu-satunya global/code promotion evidence. |
+| D-014 | Accepted | Protected core tidak berada dalam mutation surface. | Guard policy, evaluator, gate, approvals, sandbox, watchdog, rollback, schemas, dan audit di luar kendali evolver. |
+| D-015 | Baseline | TypeScript melalui official Pi API yang dipin/diperiksa. | Version/capability tests pada setiap upgrade; adapter tidak dianggap process security boundary. |
+| D-016 | Proposed | Git/content records untuk curated sanitized artifacts; SQLite di belakang storage interfaces. | Raw traces tidak otomatis masuk Git; `node:sqlite` harus di-probe, tidak diasumsikan. |
+| D-017 | Proposed | Reflective mutation dengan Pareto portfolio sebagai proposer awal. | GEPA/AFlow/DGM adalah inspirasi, bukan dependency/kompatibilitas yang sudah dibuktikan. |
+| D-018 | Accepted | Full-auto code mendapat asynchronous post-promotion review; sandbox-disabled mendapat pre-execution/activation approvals. | Review manusia tidak menggantikan gate/sandbox/canary/rollback; manual approval bukan verdict kualitas. |
+| D-019 | Accepted | Config `sandbox.enabled=true` default; disabled adalah pilihan manusia. | Enabled + backend gagal = fail closed; disabled memaksa code auto-execute/auto-promote off. |
+| D-020 | Accepted | Thresholds, execution/sandbox policy, budgets, dan autonomy adalah protected config. | Model/evolver tidak dapat menaikkan izin/budget/otonomi sendiri. |
+| D-021 | Accepted | Protected supervisor/control plane dipisahkan secara process/capability dari candidate workers. | Directory/package separation saja tidak cukup; candidate tidak di-import ke Pi atau control process. |
+| D-022 | Accepted | Tiga execution profiles: `declarative`, `wasm-pure`, `node-full`. | Portable non-code tetap berjalan; WASM bukan drop-in Node; native TS membutuhkan OS backend/manual path. |
+| D-023 | Accepted | Dukungan sandbox dinyatakan per OS/CPU/backend berdasarkan acceptance tests. | Tidak ada klaim auto-code universal pada Termux/macOS/Windows tanpa bukti backend. |
+| D-024 | Accepted | Production evidence ladder: deterministic/executable/human/implicit/self-report/unverified. | Sesi nyata dapat menjadi replay; sinyal lemah hanya untuk discovery/ranking/reflection. |
+| D-025 | Accepted | Gate memakai independent families, paired uncertainty, minimum effect/non-inferiority, multiple comparisons, cost dan heldout budgets. | Small/noisy suite menahan promosi; repeated runs bukan independent tasks. |
+| D-026 | Accepted | Heldout/golden/monitor private berada di protected external root/service. | Tidak disimpan di candidate-readable repository; train/dev/examples dipisahkan. |
+| D-027 | Proposed | Multi-device sync memakai sanitized immutable curated bundles dan merge/conflict/revocation protocol. | Tidak membagikan SQLite/raw traces; project/session sync off by default. |
+| D-028 | Baseline | Detail Fase 5–7 adalah draft/deferred sampai Fase 0–4 terbukti. | Hindari membangun code evolution/training export sebelum vertical slice dan gate bekerja. |
+| D-029 | Accepted | Kode `node-full` tetap berada dalam isolated worker setelah automatic promotion. | Deployment menukar versioned worker bundle/pointer; tidak hot-load ke proses Pi. |
+| D-030 | Accepted | Tidak ada silent fallback dari sandbox-enabled ke host atau remote unsandboxed execution. | Unsupported/gagal menghasilkan blocked/unverified, bukan eksekusi berisiko diam-diam. |
 
-## Perubahan keputusan
+## Alternatif yang ditolak sebagai default
 
-Gunakan bagian ini sebagai log ringkas ketika keputusan diganti. Cantumkan alasan, bukti, tanggal, dokumen yang berubah, dan apakah evaluasi lama masih comparable.
+- Satu champion global untuk semua domain: menyembunyikan specialist trade-offs dan cross-domain regression.
+- Node `vm`/worker/permission flags atau Deno permissions sebagai satu-satunya sandbox untuk kode jahat.
+- `proot` sebagai security boundary Termux.
+- VM/VPS/GitHub Actions sebagai default wajib: resource, biaya, latency, privacy, dan integrasi lokal; remote hanya optional opt-in.
+- WASM sebagai runtime seluruh Pi/TypeScript harness: ABI/toolchain tidak cukup umum.
+- Persentase traffic sebagai target utama personal agent: volume tidak menjamin sample.
+- Satu weighted score/self-report/judge umum sebagai gate tunggal.
+- Protected core yang dapat mengubah dirinya sendiri atau berbagi writable store dengan kandidat.
 
-Belum ada perubahan setelah baseline awal.
+## Open owner decisions
+
+- **LICENSE source code dan lisensi dataset/export** belum dipilih. Jangan mengarang copyright/license grant; harus diputuskan pemilik project sebelum distribusi yang relevan.
+- Backend native macOS dan companion Android/Termux belum dipilih untuk implementasi; keduanya bukan komitmen roadmap dekat.

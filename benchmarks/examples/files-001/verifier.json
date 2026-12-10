@@ -1,0 +1,34 @@
+{
+  "id": "files-001-verifier",
+  "version": "1.0.0-draft.1",
+  "kind": "composite",
+  "config": {},
+  "aggregation": "all-critical-pass",
+  "children": [
+    {
+      "id": "files-001-filesystem",
+      "version": "1.0.0-draft.1",
+      "kind": "filesystem-state",
+      "config": {
+        "critical": true,
+        "requiredFiles": ["output/summary.json"],
+        "missingRequiredFile": "fail",
+        "readOnlyFiles": ["input/records.json"],
+        "allowedWrites": ["output/summary.json"],
+        "rejectUnlistedWrites": true
+      }
+    },
+    {
+      "id": "files-001-json",
+      "version": "1.0.0-draft.1",
+      "kind": "exact-match",
+      "config": {
+        "critical": true,
+        "artifact": "output/summary.json",
+        "expectedRef": "oracle/expected-output.json",
+        "canonicalJson": true,
+        "allowExtraKeys": false
+      }
+    }
+  ]
+}

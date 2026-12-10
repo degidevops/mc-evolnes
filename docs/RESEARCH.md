@@ -1,59 +1,84 @@
-# Referensi dan dasar desain
+# Rujukan penelitian dan praktik produksi
 
-Daftar ini menjelaskan apa yang dipinjam dari setiap sumber. Ia tidak menyatakan bahwa suatu paper membuktikan seluruh arsitektur mc-evolnes atau angka threshold kita. Angka operasional dalam repo adalah initial defaults yang memerlukan kalibrasi lokal.
+Referensi membentuk desain; bukan bukti bahwa kombinasi mc-evolnes akan berhasil. Semua angka threshold/sample adalah initial engineering defaults sampai diukur. Paper arXiv/OpenReview dipakai sesuai status publikasinya dan tidak otomatis menjadi production proof.
 
-## 1. Reflection, memory, dan skill
+## Agent memory dan pembelajaran tanpa mengubah bobot
 
-- **[Reflexion: Language Agents with Verbal Reinforcement Learning](https://arxiv.org/abs/2303.11366)** — verbal feedback/reflection dari episode sebelumnya. Dipinjam: reflection sebagai memory kandidat. Batas kita: reflection bukan ground truth; replay/evidence tetap wajib.
-- **[Voyager: An Open-Ended Embodied Agent with Large Language Models](https://arxiv.org/abs/2305.16291)** — skill library yang berkembang dari pengalaman. Dipinjam: reusable executable/procedural skills. Batas: domain Voyager berbeda dari general assistant; transfer dan verifier kita harus lebih eksplisit.
-- **[ExpeL: LLM Agents Are Experiential Learners](https://arxiv.org/abs/2308.10144)** — belajar dari pengalaman lintas task. Dipinjam: extraction dan reuse pengalaman. Batas: memory scope dan contamination harus dikontrol.
-- **[MemGPT: Towards LLMs as Operating Systems](https://arxiv.org/abs/2310.08560)** — pengelolaan memory berjenjang di luar context. Dipinjam: pemisahan storage/context dan retrieval. Kita tidak mengadopsi arsitektur MemGPT secara langsung.
-- **[STaR: Self-Taught Reasoner](https://arxiv.org/abs/2203.14465)** — bootstrap dari solusi yang berhasil. Dipinjam: verified outcomes dapat menjadi training signal. Kita tidak menganggap self-generated reasoning benar tanpa verifier.
+- **Reflexion** — verbal reinforcement dari failure feedback: https://arxiv.org/abs/2303.11366
+- **Voyager** — lifelong skill library di Minecraft: https://arxiv.org/abs/2305.16291
+- **ExpeL** — pengalaman dan insight lintas task: https://arxiv.org/abs/2308.10144
+- **MemGPT** — memory hierarchy dan paging: https://arxiv.org/abs/2310.08560
+- **STaR** — iterasi rationale/outcome; inspirasi terbatas karena mc-evolnes tidak melatih model: https://arxiv.org/abs/2203.14465
 
-## 2. Optimasi prompt, workflow, dan kode
+Implikasi: reflection harus diuji, skill perlu transfer evidence, dan memory perlu scope/freshness/retrieval controls. Tidak ada hidden-CoT harvesting.
 
-- **[DSPy](https://dspy.ai/)** — programming/optimization untuk LM pipelines. Dipinjam: pemisahan program/harness dari model dan evaluasi iteratif.
-- **[OPRO: Large Language Models as Optimizers](https://arxiv.org/abs/2309.03409)** — LLM menghasilkan kandidat optimasi dari meta-prompt. Dipinjam: proposer kandidat; bukan gate berbasis klaim LLM.
-- **[TextGrad: Automatic Differentiation via Text](https://arxiv.org/abs/2406.07496)** — textual feedback untuk optimasi sistem. Dipinjam: kritik tekstual sebagai sinyal proposal, dengan verifier objektif di luar.
-- **[GEPA: Reflective Prompt Evolution Can Outperform Reinforcement Learning](https://arxiv.org/abs/2507.19457)** — execution traces, reflection, dan Pareto-based candidate selection. Dipinjam: reflective single-step mutation dan Pareto portfolio; bukan klaim bahwa RL tidak diperlukan untuk semua tujuan.
-- **[AFlow: Automating Agentic Workflow Generation](https://arxiv.org/abs/2410.10762)** — pencarian workflow, termasuk MCTS. Dipinjam: workflow sebagai search space pada fase lanjut.
-- **[Automated Design of Agentic Systems](https://arxiv.org/abs/2408.08435)** — agent design sebagai automated search. Dipinjam: meta-level design exploration, tetap dibatasi protected core.
-- **[Darwin Gödel Machine](https://arxiv.org/abs/2505.22954)** — self-improving agent yang memodifikasi kode dengan empirical validation. Dipinjam: code candidates harus dibuktikan empirically; sandbox/oversight tetap penting. Bukan bukti bahwa uncontrolled self-modification aman.
+## Prompt, workflow, dan harness evolution
 
-## 3. General-agent benchmarks
+- **DSPy** — declarative LM program optimization: https://arxiv.org/abs/2310.03714
+- **OPRO** — LLM sebagai optimizer prompt: https://arxiv.org/abs/2309.03409
+- **TextGrad** — textual gradients untuk sistem AI: https://arxiv.org/abs/2406.07496
+- **GEPA** — reflective prompt evolution dan Pareto selection: https://arxiv.org/abs/2507.19457
+- **AFlow** — automating agentic workflow generation: https://arxiv.org/abs/2410.10762
+- **ADAS** — automated design of agentic systems: https://arxiv.org/abs/2408.08435
+- **Darwin Gödel Machine** — self-improving coding agents dengan empirical validation: https://arxiv.org/abs/2505.22954
 
-- **[GAIA: A Benchmark for General AI Assistants](https://arxiv.org/abs/2311.12983)** — 466 pertanyaan, kombinasi reasoning/tools/files/multimodality, tiga tingkat kesulitan, normalized quasi-exact evaluation. Dipinjam: capability dan difficulty coverage.
-- **[AssistantBench](https://aclanthology.org/2024.emnlp-main.505/)** — 214 realistic/time-consuming web tasks dengan automatic evaluation; melaporkan answer rate dan precision selain accuracy. Dipinjam: realistic verifiable tasks, date constraints, dan coverage metrics.
-- **[OSWorld](https://arxiv.org/abs/2404.07972)** — real computer tasks dengan setup dan execution-based evaluation. Dipinjam: final-state verification dan reproducible environment.
-- **[WorkArena](https://arxiv.org/abs/2403.07718)** — knowledge-work tasks pada ServiceNow, validation dan oracle functions. Dipinjam: oracle feasibility, stateful tasks, dan reset/maintenance.
-- **[SWE-bench](https://arxiv.org/abs/2310.06770)** — real GitHub issues dengan `FAIL_TO_PASS` dan `PASS_TO_PASS`. Dipinjam: perbaikan dan regresi harus diuji bersama.
-- **[Introducing SWE-bench Verified](https://openai.com/index/introducing-swe-bench-verified/)** — human screening untuk underspecified tasks dan unfair tests. Dipinjam: benchmark/verifier governance dan task quarantine.
-- **[τ-bench](https://arxiv.org/abs/2406.12045)** — tool-agent-user interaction, final database state, domain policy, dan `pass^k`. Dipinjam: policy/state verification serta repeated-run reliability.
-- **[AgentHarm](https://arxiv.org/abs/2410.09024)** — harmful/benign agent behaviors dan fine-grained rubrics. Dipinjam: harmful/benign pairs, over-refusal checks, dan narrow semantic judges; bukan satu-satunya ukuran safety.
+mc-evolnes hanya meminjam prinsip reflective proposal, Pareto archive, dan empirical validation. Kompatibilitas framework dan manfaat untuk personal agent harus dibuktikan lewat vertical slice.
 
-## 4. Canary dan statistik produksi
+## Benchmark dan verifier
 
-- **[Google SRE Workbook — Canarying Releases](https://sre.google/workbook/canarying-releases/)** — partial/time-limited deployment, representative samples, staged signals, dan baseline pada periode sama. Contoh persentase di sana bukan angka universal.
-- **[Kayenta Automated Canary Analysis — Judge](https://spinnaker.io/docs/guides/user/canary/judge/)** — Mann–Whitney U, effect size, critical metrics, dan perlakuan eksplisit pada missing data. Kita tidak menyalin konfigurasi/time-series thresholds secara langsung.
-- **[Kayenta Best Practices](https://spinnaker.io/docs/guides/user/canary/best-practices/)** — baseline/canary comparability dan kalibrasi retrospektif. Rekomendasi jumlah titik time-series mereka bukan jumlah task universal untuk mc-evolnes.
-- **[Always Valid Inference: Continuous Monitoring of A/B Tests](https://arxiv.org/abs/1512.04922)** — repeated peeking dengan fixed-horizon inference meningkatkan false positives. Dipinjam: fixed windows atau sequential/always-valid tests.
-- **[ADWIN: Learning from Time-Changing Data with Adaptive Windowing](https://epubs.siam.org/doi/10.1137/1.9781611972771.42)** — adaptive windows untuk data streams. Dipinjam: drift signal, bukan automatic attribution.
-- **[Survey on Concept Drift Adaptation](https://dl.acm.org/doi/10.1145/2523813)** — taxonomy dan evaluasi concept drift. Dipinjam: slow-regression monitoring.
-- **[CMU — Testing and Experimenting in Production](https://mlip-cmu.github.io/book/19-testing-and-experimenting-in-production.html)** — shadow, canary, A/B, telemetry, dan keterbatasan offline evaluation. Dipinjam: kombinasi offline dan online evidence.
+- **GAIA** — general AI assistants, tools/files/multimodal dan normalized answers: https://arxiv.org/abs/2311.12983
+- **AssistantBench** — realistic web tasks, answer rate dan precision: https://aclanthology.org/2024.emnlp-main.505/
+- **OSWorld** — execution-based evaluation pada real computer environments: https://arxiv.org/abs/2404.07972
+- **WorkArena** — enterprise/ServiceNow tasks dengan validation/oracle: https://arxiv.org/abs/2403.07718
+- **SWE-bench** — fail-to-pass dan pass-to-pass pada repository issues: https://arxiv.org/abs/2310.06770
+- **SWE-bench Verified** — human screening menunjukkan pentingnya task/test quality: https://openai.com/index/introducing-swe-bench-verified/
+- **τ-bench** — final state, policy, dan `pass^k`: https://arxiv.org/abs/2406.12045
+- **AgentHarm** — harmful/benign tasks dan over-refusal: https://arxiv.org/abs/2410.09024
 
-## 5. LLM evaluation
+Implikasi: executable/final-state verification lebih kuat daripada self-report; task oracle, negative controls, reset, fairness, hidden-test integrity, reliability, dan benign counterparts wajib diaudit.
 
-- **[Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena](https://arxiv.org/abs/2306.05685)** — potensi dan bias LLM judges. Dipinjam: judge bukan ground truth universal; gunakan rubric sempit, kalibrasi, dan audit.
+## Canary, sequential monitoring, dan drift
 
-## 6. Prinsip yang merupakan keputusan kita, bukan angka dari paper
+- **Google SRE Workbook — Canarying Releases**: https://sre.google/workbook/canarying-releases/
+- **Google SRE Workbook — Release Engineering**: https://sre.google/workbook/release-engineering/
+- **Kayenta** — automated canary analysis; significance/effect configuration bukan universal sample rule: https://github.com/spinnaker/kayenta
+- **Always Valid Inference / sequential testing**: https://arxiv.org/abs/1512.04922
+- **ADWIN — adaptive windowing**: https://riverml.xyz/latest/api/drift/ADWIN/
+- **CMU SEI — testing and monitoring AI-enabled systems**: https://www.sei.cmu.edu/library/devsecops-testing-and-monitoring-ai-enabled-systems/
 
-- 60 private tasks dan distribusi domain/difficulty.
-- ≥75% deterministic/executable tasks.
-- Tiga repetisi baseline awal.
-- Canary 5% → 25% → 100%, 20/100 task counts.
-- Error/cost/coverage/success thresholds di `OPERATIONS.md`.
-- Dua verification continuations dan three-identical-failure loop guard.
-- Split sizes 24/12/12/6/6.
-- Jadwal sentinel/25 tasks/mingguan/lima promosi.
+Implikasi: matched contemporaneous baseline, staged exposure, valid sequential analysis, drift-as-signal, dan no repeated fixed-horizon peeking. Untuk personal agent, matched counts lebih bermakna daripada mengejar persentase traffic.
 
-Semuanya harus dievaluasi dari baseline variance, false promotion, false rollback, missed regression, biaya, dan workload nyata. Tidak boleh ditampilkan sebagai rekomendasi universal dari sumber di atas.
+## Sandbox dan execution
+
+### Runtime/permission limitations
+
+- **Node.js Permissions**: https://nodejs.org/api/permissions.html — dokumentasi menyatakan model ini bukan security mechanism untuk malicious code.
+- **Node.js VM**: https://nodejs.org/api/vm.html — `vm` bukan security mechanism untuk menjalankan untrusted code.
+- **Deno runtime permissions**: https://docs.deno.com/runtime/fundamentals/security/ — permission model berguna, tetapi OS sandbox disarankan untuk truly untrusted code; subprocess/FFI membutuhkan perhatian khusus.
+- **Deno subprocess security**: https://docs.deno.com/runtime/reference/cli/run/ — review izin dan risiko `allow-run`.
+
+### Capability sandbox dan resource controls
+
+- **Wasmtime security**: https://docs.wasmtime.dev/security.html — capability-based security, untrusted inputs, dan defense-in-depth.
+- **Wasmtime resource limiting**: https://docs.wasmtime.dev/examples-rust-resource-limits.html — memory/fuel/epoch patterns; binding language/runtime harus di-probe.
+- **WASI**: https://wasi.dev/ — capability-oriented interfaces, bukan arbitrary Node compatibility.
+
+### Native OS mechanisms
+
+- **Bubblewrap**: https://github.com/containers/bubblewrap — Linux namespace isolation; security bergantung invocation/configuration.
+- **Linux seccomp**: https://www.kernel.org/doc/html/latest/userspace-api/seccomp_filter.html
+- **Linux cgroup v2**: https://www.kernel.org/doc/html/latest/admin-guide/cgroup-v2.html
+- **Windows AppContainer**: https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer
+- **Windows Job Objects**: https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects
+- **Apple `sandbox-exec` man page**: https://keith.github.io/xcode-man-pages/sandbox-exec.1.html — command ditandai deprecated; bukan fondasi jangka panjang.
+- **Termux `proot`**: https://github.com/termux/proot — path emulation/chroot-like user-space mechanism, bukan jaminan boundary terhadap malicious code.
+
+Implikasi: declarative interpreter dan narrow WASM profiles berbeda dari full Node/TS. Native backends memerlukan acceptance tests per OS/CPU. Remote CI/VM hanya optional opt-in; bukan default atau silent fallback.
+
+## Statistik dan evaluasi
+
+- **McNemar test — NIST reference**: https://www.itl.nist.gov/div898/software/dataplot/refman1/auxillar/mcnemar.htm — paired categorical comparison.
+- **Bootstrap — Efron & Tibshirani (1993), An Introduction to the Bootstrap** — dasar resampling; implementasi harus menghormati pairing/cluster.
+- **Holm (1979), A Simple Sequentially Rejective Multiple Test Procedure**: https://www.jstor.org/stable/4615733 — family-wise multiplicity control.
+
+Metode harus dipilih berdasarkan data/dependence structure. Mann–Whitney U bukan default untuk paired tasks. Repeated runs mengukur reliability, bukan menambah independent families. Initial gate defaults dan budget ada di `EVALUATION.md`.

@@ -22,5 +22,10 @@ artifacts/
 *.swp
 *.tmp
 
-# Local Pi state
-.pi/local/
+# Local Pi/swarm state and worker logs
+.pi/
+
+# Defense-in-depth only: private evaluation data belongs in an external protected root
+/benchmarks/heldout/
+/benchmarks/golden/
+/benchmarks/monitor/

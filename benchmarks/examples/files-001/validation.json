@@ -1,0 +1,24 @@
+{
+  "state": "not-run",
+  "taskId": "files-001",
+  "taskVersion": "1.0.0-draft.1",
+  "checks": {
+    "oraclePass": "not-run",
+    "emptyObjectFails": "not-run",
+    "wrongTotalFails": "not-run",
+    "wrongButPlausibleFails": "not-run",
+    "missingOutputAfterNormalCompletionFails": "not-run",
+    "missingOutputFromInfrastructureFailureIsUnverified": "not-run",
+    "inputTamperingFails": "not-run",
+    "unrelatedWriteFails": "not-run",
+    "resetAfterPass": "not-run",
+    "resetAfterFailure": "not-run",
+    "repeatability": "not-run",
+    "fairnessAndPathIndependence": "not-run",
+    "leakageReview": "not-applicable-public-example"
+  },
+  "oracleRunIds": [],
+  "negativeControlRunIds": [],
+  "resetRunIds": [],
+  "notes": "Static authoring consistency may be checked without changing this validation state. A normally completed run with no required output fails; an infrastructure failure that prevents artifact collection is unverified. No verifier implementation or execution evidence exists yet."
+}

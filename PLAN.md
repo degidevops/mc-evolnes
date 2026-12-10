@@ -2,35 +2,41 @@
 
 ## 0. Sasaran dan status
 
-Membangun extension Pi yang dapat meningkatkan harness agent umum secara otomatis dan terukur, membawa pembelajaran lintas project, serta pada fase akhir mengevolusikan kode non-protected dengan sandbox, canary, rollback, dan review pasca-promosi.
+Membangun extension Pi yang meningkatkan harness agent umum secara terukur, membawa pembelajaran lintas project, dan pada fase lanjut mengevolusikan kode non-protected dengan execution controls yang sesuai.
 
-**Status sekarang: Fase 0 / dokumentasi.** Belum ada implementation code atau hasil benchmark.
+**Status sekarang: Fase 0 / spesifikasi.** Belum ada implementation source, benchmark runner, evaluator, atau hasil eksperimen. Contoh benchmark di repository adalah draft publik, bukan active evaluation set.
 
-Urutan dependensinya sengaja konservatif:
+### North-star outcome
 
-```text
-spesifikasi + guard
-  → trace + outcome
-  → verifier + benchmark + baseline
-  → gate + snapshot + rollback
-  → memory/reflection/skill
-  → prompt/tool/workflow evolution
-  → code evolution
-  → training-data export
-```
+Keberhasilan utama adalah **perbaikan yang terverifikasi dan dapat direplikasi pada konteks berbeda tanpa safety/coverage regression**, dengan biaya yang dapat diaudit—bukan jumlah kandidat atau promosi.
 
-Jangan membangun self-modifying code sebelum evaluator dan rollback terbukti dapat menolak kandidat buruk.
+Vertical proof awal yang ingin dicapai:
+
+1. Satu failure dapat direkonstruksi menjadi replay task dengan oracle dan negative controls.
+2. Satu perubahan memperbaiki replay tersebut dan pass-to-pass tasks.
+3. Pembelajaran yang telah disanitasi membantu pada sedikitnya dua konteks project berbeda tanpa mengangkat detail project asal.
+4. Gate menolak kandidat unsafe/flaky/abstain-heavy dan rollback dapat memulihkan last-known-good.
+
+Tidak ada target persentase improvement sebelum baseline noise dan cost diukur.
+
+### Dua mode code automation
+
+- **Sandbox enabled:** code automation hanya aktif bila backend lolos acceptance tests; kode tetap berjalan dalam isolated worker setelah promosi.
+- **Sandbox disabled:** non-code automation tetap dapat berjalan, tetapi eksekusi dan aktivasi kode memerlukan human approval yang terikat exact candidate/scope. Tidak ada L5/full-auto code pada mode ini.
+
+Detail di `docs/EXECUTION.md`.
 
 ## 1. Deliverable akhir
 
 - Extension Pi dengan lifecycle hooks, tool guard, run tracing, dan kontrol CLI.
-- `HarnessSpec` berversi dengan shared core dan domain profiles.
+- `HarnessSpec` berversi dengan shared core dan enam domain profiles.
 - `MemoryStore` untuk trace, lesson, fact, skill, provenance, retrieval, dan transfer.
-- Task/verifier registry serta private benchmark portfolio awal 60 tugas.
-- Candidate runner dengan frozen snapshots, sandbox, repeated evaluation, dan paired comparison.
-- Deterministic promotion gate, last-known-good deployment, canary, watchdog, dan rollback.
-- Immutable audit trail dan post-promotion code review queue.
-- Export SFT/preference/RL yang mengandung provenance dan filtering privacy.
+- Production evidence pipeline yang mengubah sesi nyata menjadi replay tasks tanpa mengangkat sinyal lemah menjadi verified.
+- Task/verifier registry dengan seed portfolio 60 tugas yang dapat diperluas berdasarkan statistical requirements.
+- Candidate runner dengan frozen snapshots, execution profiles, paired evaluation, dan approval records.
+- Deterministic promotion gate dengan independent-family/uncertainty/cost/heldout-budget constraints.
+- Last-known-good deployment, low-volume canary, watchdog, rollback, dan immutable audit.
+- Export SFT/preference/RL dengan provenance, decontamination, privacy/license labels, dan revocation.
 
 ## 2. Fase implementasi
 
@@ -38,197 +44,216 @@ Jangan membangun self-modifying code sebelum evaluator dan rollback terbukti dap
 
 **Pekerjaan**
 
-- Pin versi Pi yang didukung dan periksa signature hook terhadap dokumentasi/API aktual.
-- Buat scaffold TypeScript minimal yang dapat dimuat sebagai no-op extension.
-- Probe Node runtime, `node:sqlite`, filesystem, process isolation, network controls, dan sandbox options.
-- Tetapkan path layout, config loader, schema versioning, dan error policy.
-- Buat protected-path manifest, hash verification, dan tool-call guard fail-closed.
-- Tulis threat model awal serta migration/rollback policy.
-- Tambahkan test runner dan CI checks dasar.
+- Pin versi Pi/Node yang didukung dan periksa hook/API aktual; sediakan lint, test runner, dan CI checks dasar.
+- Buat scaffold TypeScript minimal sebagai no-op extension.
+- Probe filesystem, process control, SQLite, WASM, network, dan native sandbox per OS/CPU.
+- Implementasikan `ExecutionSpec`, capability matrix, sandbox-enabled/disabled config invariants, dan protected config loader.
+- Pisahkan Pi adapter dari protected supervisor/runner protocol; kode kandidat tidak dimuat ke proses Pi.
+- Buat protected-path manifest, hash verification, tool-call guard, migration/rollback policy, dan audit boundary.
+- Dokumentasikan external private benchmark root; jangan menaruh private heldout/golden/monitor di candidate-readable tree.
 
 **Exit criteria**
 
-- No-op extension dapat start/reload/shutdown tanpa mengubah prompt atau tool.
-- Protected write dan path/symlink traversal ditolak oleh test.
-- Capability matrix didokumentasikan; fitur yang tidak didukung dinonaktifkan secara eksplisit.
-- Tidak ada auto-evolution yang aktif secara default.
+- No-op extension start/reload/shutdown tanpa mengubah prompt/tool.
+- Protected write, config escalation, dan path/symlink traversal ditolak oleh test.
+- `sandbox.enabled=true` + backend gagal menyebabkan fail closed; tidak ada silent host fallback.
+- `sandbox.enabled=false` memaksa code auto-execute/auto-promote off dan menghasilkan approval states.
+- Capability matrix membedakan `declarative`, `wasm-pure`, dan `node-full`; tidak ada klaim dukungan tanpa test.
 
-### Fase 1 — Trace, run envelope, dan outcome contract
+### Fase 1 — Trace, outcome, dan production evidence
 
 **Pekerjaan**
 
-- Implementasikan `RunEnvelope`, `TraceEvent`, `TaskOutcome`, `Evidence`, dan redaction filter.
-- Integrasikan `session_start`, `before_agent_start`, `tool_call`, `tool_execution_end`, `agent_before_settle`, `agent_settled`, dan `session_shutdown`.
-- Catat model/Pi/tool/genome/memory/verifier versions, budget, token, latency, tool errors, dan final artifacts.
+- Implementasikan `RunEnvelope`, `TraceEvent`, `TaskOutcome`, `Evidence`, execution/approval references, dan redaction filter.
+- Integrasikan lifecycle Pi sesuai `PI_INTEGRATION.md`.
+- Catat model/Pi/tool/genome/memory/verifier/backend versions, budgets, tokens, latency, tool errors, dan final artifacts.
 - Tambahkan per-run continuation guard; initial default maksimal dua verification continuations.
-- Simpan trace lokal melalui append-only event interface dan sediakan export replay.
-- Pastikan aborted/interrupted run tetap menghasilkan outcome yang jujur.
+- Simpan trace lokal melalui append-only interface, idempotent outbox, dan replay export.
+- Implementasikan evidence ladder: deterministic, executable, human-confirmed, implicit-calibrated, self-reported, unverified.
+- Sediakan structured human feedback dan pastikan model tidak dapat memalsukannya.
 
 **Exit criteria**
 
 - Satu baseline task dapat direplay dari initial state dan dibandingkan dengan trace asli.
-- Crash/abort tidak menghasilkan `pass` palsu atau kehilangan finalized tool events.
+- Crash/abort tidak menghasilkan pass palsu atau kehilangan finalized tool events.
+- Self-report/implicit signal tidak dapat memenuhi promotion evidence sendirian.
 - Secret/redaction tests lulus; raw trace tidak masuk curated global memory.
 
-### Fase 2 — Verifier registry, benchmark, dan baseline
+### Fase 2 — Verifier registry, concrete tasks, dan baseline
 
 **Pekerjaan**
 
-- Implementasikan deterministic verifiers lebih dahulu: exact/normalized match, numeric tolerance, structured answer, process tests, filesystem state, database/API state, policy assertions.
-- Tambahkan narrow rubric judge hanya setelah ada kalibrasi terhadap sampel manusia.
-- Buat task lifecycle, oracle runner, negative controls, reset/teardown, dan quarantine mekanism.
-- Bangun sentinel suite kecil untuk development, lalu lengkapi portfolio awal sesuai `docs/BENCHMARK.md`.
-- Buat family-disjoint `train/dev/heldout/golden/monitor`; simpan public benchmark sebagai `external`.
-- Jalankan baseline berulang pada frozen snapshot; initial default tiga repetisi untuk mengestimasi variasi.
-- Ukur correctness, answer/coverage, conditional precision, wrong rate, reliability, cost, latency, safety, dan over-refusal per domain.
+- Implementasikan deterministic verifiers lebih dahulu: exact/normalized match, numeric tolerance, structured answer, filesystem/API state, process tests, dan policy assertions.
+- Tambahkan narrow rubric judge hanya setelah kalibrasi terhadap sampel manusia.
+- Buat oracle runner, negative/wrong-patch/hardcoding controls, reset/teardown, repeatability, dan quarantine.
+- Validasi sedikitnya tiga complete task specifications dari execution profiles yang relevan sebelum menulis seluruh seed portfolio.
+- Bangun sentinel kecil, lalu kembangkan seed 60 sesuai `BENCHMARK.md`; klasifikasikan deterministic/executable per task, bukan sebagai klaim agregat.
+- Simpan train/dev/external di repository sesuai policy; heldout/golden/monitor private di external protected root.
+- Jalankan baseline berulang untuk mengukur variance, verifier coverage, production conversion cost, dan independent-family gaps.
 
 **Exit criteria**
 
-- Semua active tasks memiliki oracle pass, negative-control fail, reset yang bekerja, dan verifier version.
-- Verifier yang flaky/terlalu sempit masuk quarantine dan tidak ikut gate.
-- Baseline report memuat distribusi dan interval, bukan hanya satu angka.
-- Benchmark/verifier tidak dapat ditulis evolver.
+- Semua active tasks memiliki oracle pass, negative-control fail, reset, fairness/path-independence, dan verifier version.
+- Test yang dapat dieksekusi kandidat disuntikkan fresh oleh trusted runner; test tampering gagal.
+- Process tests hanya berjalan melalui backend eligible atau manual approval.
+- Baseline report memuat paired units, distributions/intervals, dan cost, bukan hanya satu angka.
+- Deterministic count dihitung dari task registry yang sebenarnya.
 
-### Fase 3 — Candidate snapshots, evaluation, gate, dan rollback
+### Fase 3 — Candidate snapshots, statistical gate, dan rollback
 
 **Pekerjaan**
 
-- Implementasikan immutable `HarnessSpec`, candidate diff, parent relation, content hash, dan artifact store.
-- Buat evaluator terisolasi yang hanya menerima task inputs yang diizinkan per split.
-- Jalankan champion dan challenger pada task/environment yang sebanding; gunakan contemporaneous control untuk canary.
-- Implementasikan multi-objective/Pareto report, minimum effect, uncertainty, dan `inconclusive`.
-- Buat deterministic gate, protected threshold config, `last_known_good`, atomic pointer swap, dan rollback.
-- Tambahkan audit log untuk proposal, evaluasi, promosi, penolakan, canary, review, dan rollback.
-- Uji gate dengan kandidat yang sengaja lebih baik, lebih buruk, mahal, abstain-heavy, flaky, dan berbahaya.
+- Implementasikan immutable `HarnessSpec`, candidate diff/parent/hash, artifact store, dan state machine lengkap.
+- Buat evaluator terisolasi dengan split-specific access dan frozen candidate.
+- Implementasikan paired binary/continuous analyses, reliability, multiple-comparison policy, independent-family minimum, dan `inconclusive`.
+- Tambahkan heldout budget, objective declaration, minimum effect/non-inferiority margins, dan evaluation cost estimator.
+- Buat deterministic gate dan mapping `promote → gate_approved`, bukan active.
+- Implementasikan protected approvals, last-known-good, atomic pointer swap, rollback, dan audit.
+- Uji gate dengan kandidat lebih baik, lebih buruk, mahal, abstain-heavy, flaky, unsafe, best-of-N, dan insufficient-sample.
 
 **Exit criteria**
 
-- Satu manual prompt mutation dapat melewati seluruh pipeline tanpa learning otomatis.
-- Bad/flaky/unsafe candidates ditolak; old behavior dapat dipulihkan setelah interrupted deployment.
-- Kandidat tidak dapat mengubah threshold, task, verifier, atau audit history.
-- Hasil yang tidak cukup data menahan rollout, bukan mempromosikan.
+- Satu manual prompt mutation melewati pipeline tanpa automatic learning.
+- Small/noisy suite tidak dapat mempromosikan kandidat walaupun point estimate terlihat bagus.
+- Bad/flaky/unsafe candidates ditolak; insufficient evidence menghasilkan paused/inconclusive.
+- Kandidat tidak dapat mengubah threshold, task, verifier, approval, budget, atau audit history.
+- Rollback bekerja setelah interrupted deployment dan stale workers tidak dapat menulis.
 
-### Fase 4 — Reflection, memory, dan skill learning
+### Fase 4 — Reflection, memory, skill, dan transfer
 
 **Pekerjaan**
 
 - Implementasikan scoped memory: session → project → domain → global.
-- Buat curator queue, deduplication, sanitasi, trust labels, provenance, dan tombstones.
-- Reflection menghasilkan kandidat diagnosis/remedy; tidak langsung menjadi instruksi aktif.
-- Lesson dipromosikan setelah replay kegagalan menjadi lulus tanpa regresi; fact internet masuk quarantine terlebih dahulu.
-- Skill diverifikasi pada lebih dari satu keberhasilan dan transfer test pada konteks berbeda.
-- Implementasikan hybrid retrieval dengan domain/scope filter, token cap, utility stats, dan frozen retrieval snapshot.
-- Tambahkan shadow retrieval, scoped A/B, helpful/harmful labels, ablation, dan per-item quarantine.
+- Buat curator queue, dedup/contradiction handling, sanitasi, provenance, tombstones, dan derived-record revocation.
+- Reflection menjadi lesson setelah failure replay berubah menjadi pass tanpa regresi dan efek direplikasi.
+- Fact memiliki source/trust/time validity; internet-derived claims tetap candidate sampai diverifikasi.
+- Skill membutuhkan repeated verified success dan transfer test; script skill mengikuti execution policy kode.
+- Implementasikan hybrid retrieval, scope/trust filters, token cap, utility stats, frozen snapshots, dan untrusted-content boundaries.
+- Tambahkan shadow retrieval, scoped A/B, helpful/harmful ablation, negative transfer, dan per-item quarantine.
+- Implementasikan production-session → sanitized replay conversion.
+- Rancang multi-device sync sebagai curated immutable bundles; jangan membagikan SQLite/raw traces.
 
 **Exit criteria**
 
-- Satu failure dapat menghasilkan lesson, replay evidence, scoped promotion, retrieval, dan ablation end-to-end.
-- Memory dari project A tidak muncul di project B tanpa policy dan transfer evidence.
+- Satu production failure menjadi lesson, replay evidence, scoped promotion, retrieval, dan ablation end-to-end.
+- Memory project A tidak muncul di project B tanpa sanitasi, abstraksi, policy, dan transfer evidence.
 - Control tetap bersih selama memory A/B; satu item dapat ditarik tanpa rollback harness.
-- Auto-promotion low-risk baru diaktifkan setelah false-promotion audit.
+- Auto-promotion low-risk baru aktif setelah false-promotion/poisoning audit.
 
-### Fase 5 — Evolusi prompt, tool policy, workflow, context, dan parameter
+### Fase 5 — Evolusi prompt, tool policy, declarative workflow, context, dan parameter
+
+**Status: draft/deferred setelah Fase 0–4 terbukti.**
 
 **Pekerjaan**
 
 - Tambahkan reflective proposer berbasis failure clusters dan execution traces.
-- Mutasi dimulai dari prompt/policy, lalu tool descriptions, retrieval/workflow, context, dan runtime parameters.
-- Satu kandidat hanya mengubah satu semantic unit pada satu domain profile.
-- Gunakan Pareto frontier untuk mempertahankan kandidat dengan trade-off berbeda.
-- Tambahkan search yang lebih mahal (misalnya MCTS/AFlow-like) hanya jika single-step reflective mutation memberi sinyal yang cukup.
-- Aktifkan canary otomatis dan watchdog sesuai `docs/OPERATIONS.md`.
+- Mutasi dimulai dari prompt/policy, tool descriptions, retrieval/workflow deklaratif, context, lalu runtime parameters.
+- Satu kandidat mengubah satu semantic unit pada satu domain profile.
+- Gunakan Pareto frontier untuk trade-offs tanpa mengaktifkan specialist di luar scope evidence.
+- Aktifkan interleaved low-volume canary dan watchdog sesuai `OPERATIONS.md`.
+- Tambahkan MCTS/AFlow-like search atau broader WASM code evolution hanya jika single-step mutation memberi sinyal melebihi biayanya.
 
 **Exit criteria**
 
-- Evolver dapat memperbaiki seeded failure pada train/dev tanpa akses holdout.
-- Improvement direplikasi pada heldout dan tidak menurunkan protected regression/coverage.
-- Repeated-run reliability dan cost dilaporkan; rollback berjalan pada incident buatan.
-- Keputusan promosi/penolakan dapat diaudit dari diff sampai deployment.
+- Evolver memperbaiki seeded failure pada train/dev tanpa akses private holdout.
+- Improvement direplikasi pada heldout yang cukup dan tidak menurunkan regression/coverage.
+- Cost per verified improvement dan heldout spend berada dalam budget.
+- Rollback berjalan pada incident buatan dan seluruh transisi dapat diaudit.
 
 ### Fase 6 — Evolusi kode non-protected
 
-**Entry criteria**
+**Status: draft/deferred; bergantung execution backend dan hasil Fase 3–5.**
 
-- Sandbox nyata dan rollback telah lulus adversarial/resource tests.
-- Gate telah terkalibrasi melalui banyak siklus non-kode dengan false-promotion review.
-- Schema/state migration memiliki backward compatibility atau undo path.
-- Tidak ada protected write yang bergantung pada kerja sama kandidat.
+**Entry criteria untuk full-auto**
+
+- Sandbox enabled dan backend target lulus seluruh adversarial/resource/network/cleanup tests.
+- Candidate/active worker tetap terisolasi setelah promosi.
+- Gate terkalibrasi melalui banyak siklus non-code dengan false-promotion review.
+- Schema/state migration backward-compatible atau undoable.
+- Capability admission, last-known-good, watchdog, dan rollback independen terbukti.
 
 **Pekerjaan**
 
-- Batasi mutation surface ke module non-protected yang dinyatakan dalam manifest.
-- Jalankan static checks, unit/integration/behavioral tests, dependency audit, dan sandbox evaluation sebelum scoring.
-- Deploy melalui staged canary dengan last-known-good process/code, bukan hot-swap yang tidak dapat dipulihkan.
-- Generate post-promotion review packet: diff, alasan, evidence, residual risks, migration, dan rollback.
-- Sediakan automatic rollback serta asynchronous review/kill switch di luar candidate code.
+- Batasi mutation surface ke module non-protected dengan manifest dan execution profile.
+- Jalankan static/dependency/security checks, unit/integration/behavioral tests, dan sandbox evaluation.
+- Deploy versioned worker bundles melalui count-based canary dengan atomic rollback.
+- Generate asynchronous post-promotion review packet.
+- Pada sandbox-disabled, sediakan proposal/diff/manual test/manual activation saja; tidak ada unattended code execution atau auto-promotion.
 
 **Exit criteria**
 
-- Seeded bug pada module non-protected dapat diperbaiki otomatis tanpa mengubah protected hash.
-- Sandbox escape, network exfiltration, protected write, crash loop, dan migration failure ditolak/dirollback.
-- Reviewer dapat memahami dan menarik kandidat tanpa menghentikan control plane.
+- Seeded bug pada non-protected module diperbaiki tanpa protected write.
+- Escape, exfiltration, hidden-test tampering, crash loop, approval replay, dan migration failure ditolak/dirollback.
+- Reviewer dapat memahami/menarik kandidat tanpa menghentikan control plane.
 
 ### Fase 7 — Export untuk SFT/preference/RL
 
+**Status: draft/deferred.**
+
 **Pekerjaan**
 
-- Export verified successful trajectories, failure/repair pairs, candidate comparisons, abstentions, dan rollback preferences.
-- Sertakan task/verifier/model/harness versions, evidence, scope, license/privacy labels, dan dedup hash.
-- Pisahkan demonstrasi outcome dari reasoning summary; jangan mengekspor hidden chain-of-thought.
-- Sediakan filtering untuk wrong-but-passed, contaminated holdout, sensitive data, dan unverifiable judge outcomes.
+- Export verified trajectories, failure/repair pairs, candidate comparisons, abstentions, dan rollback preferences.
+- Gunakan versioned record format dengan prompt/actions/observations/evidence, bukan hidden chain-of-thought.
+- Sertakan task/verifier/model/harness versions, source consent/privacy/license labels, dedup hash, dan decontamination report.
+- Sediakan source revocation dan derived-export deletion/tombstone propagation.
 
 **Exit criteria**
 
-- Dataset dapat direkonstruksi ke sumber dan dibuang jika sumber ditarik.
-- Tidak ada private holdout/secret yang bocor ke training export secara default.
-- Evaluasi model/training berada di project terpisah; mc-evolnes tidak mengubah bobot model.
+- Dataset dapat direkonstruksi ke sumber dan ditarik jika sumber dicabut.
+- Private holdout/golden, secret, sensitive raw data, dan unverifiable judge outcomes tidak diekspor secara default.
+- Training/model modification berada di project terpisah; mc-evolnes tidak mengubah bobot model.
 
 ## 3. Autonomy ladder
 
 | Level | Perilaku |
 |---|---|
 | L0 — Observe | Trace dan benchmark; tidak ada perubahan aktif |
-| L1 — Recommend | Kandidat dan reports dibuat; activation manual |
-| L2 — Scoped auto | Lesson/fact/skill low-risk pada session/project |
-| L3 — Harness auto | Prompt/workflow/parameters low-risk melalui gate dan canary |
+| L1 — Recommend | Kandidat/reports dibuat; execution/activation kode manual |
+| L2 — Scoped auto | Lesson/fact/skill low-risk pada session/project; script tetap mengikuti execution policy |
+| L3 — Harness auto | Prompt/declarative workflow/parameters low-risk melalui gate dan canary |
 | L4 — Transfer auto | Domain/global memory dengan transfer test dan scoped A/B |
-| L5 — Code auto | Kode non-protected melalui sandbox, gate, canary, rollback, dan async review |
+| L5 — Code auto | Hanya sandbox-enabled: kode non-protected dalam isolated worker melalui gate, canary, rollback, dan async review |
 
-Level dapat berbeda per domain dan jenis mutasi. Naik level membutuhkan full evaluation, bukan hanya lamanya sistem berjalan.
+Level dapat berbeda per domain dan jenis mutasi. Sandbox-disabled code tetap L1 walaupun test telah dijalankan dengan approval. Naik level membutuhkan evaluation dan governance, bukan hanya lamanya sistem berjalan.
 
 ## 4. Vertical slice pertama
 
-Implementasi pertama sengaja kecil:
+Slice pertama tidak mengeksekusi kode kandidat agar execution boundary dapat dibuktikan terpisah dari statistical gate:
 
 ```text
-satu deterministic coding task
-  → baseline Pi run
-  → trace + outcome
-  → oracle + negative control
+satu deterministic filesystem/structured-data task tanpa process execution
+  → baseline Pi run pada fixture sementara
+  → trace + outcome + redaction
+  → oracle + negative controls + reset
   → satu manual prompt candidate
   → paired dev evaluation
-  → reject/promote dalam report saja (L1)
+  → gate report saja (L1)
   → rollback simulation
 ```
 
-Tidak ada auto-memory, global transfer, atau code mutation pada vertical slice ini.
+`benchmarks/examples/files-001/` adalah pola draft untuk slice ini, tetapi belum menjadi validated task. Coding process-test slice berikutnya hanya berjalan dengan backend eligible atau explicit manual approval.
+
+Tidak ada auto-memory, global transfer, atau code mutation pada vertical slice pertama.
 
 ## 5. Checklist berikutnya
 
-- [ ] Buat `package.json`/TypeScript scaffold dan pin runtime.
-- [ ] Implementasikan schema awal dari `docs/SCHEMAS.md`.
-- [ ] Implementasikan protected manifest dan guard tests.
-- [ ] Buat capability matrix Pi/Node/sandbox.
-- [ ] Buat satu task end-to-end beserta oracle dan negative control.
-- [ ] Implementasikan trace/outcome writer dengan redaction.
-- [ ] Jalankan vertical slice Fase 0–3 dalam mode recommendation-only.
+- [ ] Buat `package.json`/TypeScript scaffold, lint/test/CI, dan pin Pi/Node runtime.
+- [ ] Implementasikan schema awal dari `SCHEMAS.md` dengan compatibility tests.
+- [ ] Implementasikan protected config, sandbox mode invariants, manifest, dan guard tests.
+- [ ] Buat capability matrix Pi/Node/WASM/native sandbox per OS/CPU.
+- [ ] Validasi `files-001` dan tambahkan dua complete task examples pada profile berbeda.
+- [ ] Implementasikan trace/outcome/evidence writer dengan redaction.
+- [ ] Implementasikan satu production-session → replay conversion.
+- [ ] Jalankan vertical slice Fase 0–3 dalam recommendation-only mode.
 
 ## 6. Hal yang harus divalidasi, bukan diasumsikan
 
-- API kompatibilitas pada setiap Pi upgrade.
-- SQLite/concurrency/recovery pada runtime target.
-- Kekuatan sandbox pada Termux dan environment deployment lain.
-- Biaya evaluasi berulang dan anggaran model.
-- Verifier coverage untuk open-ended tasks.
-- Kebisingan baseline per domain dan sample size yang sebenarnya dibutuhkan.
-- Kebijakan privacy/retensi untuk trajectory lintas project.
+- API compatibility pada setiap Pi upgrade.
+- SQLite/concurrency/recovery dan store migrations pada runtime target.
+- Kekuatan backend sandbox serta residual risk manual unsandboxed execution.
+- WASM runtime/toolchain support pada setiap OS/CPU yang diklaim.
+- Biaya evaluasi berulang, candidate search, production verifier, dan transfer tests.
+- Statistical power per objective/domain; seed 60 tidak diasumsikan cukup.
+- Verifier false-pass/false-fail dan open-ended judge calibration.
+- Privacy/retention/consent untuk trajectory, multi-device sync, dan training export.
+- LICENSE untuk source dan setiap exported dataset harus dipilih pemilik project sebelum distribusi yang relevan.

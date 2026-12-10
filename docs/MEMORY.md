@@ -1,166 +1,175 @@
-# Memory, reflection, dan skill learning
+# Memory, reflection, skill, retrieval, dan distribution
 
-## 1. Empat hal yang berbeda
+## 1. Prinsip
 
-| Jenis | Isi | Boleh aktif sebagai instruksi? |
+Memory bukan tempat menyimpan semua percakapan. Sistem memisahkan raw evidence, refleksi, aturan yang telah diuji, fakta, dan prosedur agar kualitas serta scope tidak kabur.
+
+```text
+run trace + production evidence
+  → outcome/failure classification
+  → candidate reflection
+  → dedup/contradiction/privacy checks
+  → replay atau source verification
+  → scoped activation
+  → transfer test + scoped A/B
+  → broader scope bila evidence mencukupi
+```
+
+Semua run dapat menghasilkan reflection. Hanya evidence yang sesuai dapat mengaktifkan memory. Self-reported confidence bukan verification.
+
+## 2. Empat jenis record
+
+| Record | Isi | Syarat menjadi active |
 |---|---|---|
-| Trace | Rekaman prompt/action/observation/outcome | Tidak; sumber evidence |
-| Reflection | Hipotesis penyebab dan perbaikan | Belum; harus dikurasi/diuji |
-| Lesson/fact | Diagnosis reusable atau fakta deklaratif | Setelah status/scope mengizinkan |
-| Skill | Prosedur terstruktur dengan preconditions dan verification | Setelah verification dan transfer sesuai scope |
+| `TraceEvent` | Prompt relevan, actions, observations, tool errors, artifacts, evidence | Redacted raw evidence; bukan curated instruction |
+| `Reflection` | Failure/success hypothesis, diagnosis, candidate remedy | Candidate saja sampai diuji |
+| `Lesson` | Failure signature, applicability, negative conditions, remedy | Fail-to-pass replay + replication + no regression + negative transfer |
+| `Fact` | Subject/predicate/object, sources, trust, validity | Source/provenance verification; internet-derived tetap candidate dahulu |
+| `Skill` | `SKILL.md`, preconditions, procedure, manifest, evidence | Repeated verified success + transfer + regression; script mengikuti execution policy |
 
-Satu run berhasil tidak otomatis menghasilkan skill. Satu kegagalan tidak otomatis membuktikan diagnosis. Semua run boleh menghasilkan reflection, tetapi hanya outcome/evidence yang menentukan promosi.
+Satu model berhasil sekali bukan bukti skill. User feedback dapat memicu replay, tetapi tidak sendirian mempromosikan domain/global memory.
 
-## 2. Scope
+## 3. Scope dan status
 
-```text
-session → project → domain → global
-```
+### Scope
 
-- **Session:** working context dan hipotesis sementara; hilang/retensi pendek.
-- **Project:** fakta repo, conventions, failure dan prosedur lokal.
-- **Domain:** prosedur coding/research/data/files yang diabstraksi dari project.
-- **Global:** invariant umum yang telah menunjukkan transfer, bukan detail project.
+- `session`: sementara untuk run/conversation; tidak ditransfer default.
+- `project`: hanya project asal; local facts, paths, dan preferences tetap di sini.
+- `domain`: abstraksi yang relevan untuk salah satu dari enam domain profiles.
+- `global`: aturan umum lintas domain dengan bukti paling kuat.
 
-Promosi scope bukan copy-paste. Ia memerlukan sanitasi, abstraksi, applicability, deduplication, dan evaluasi pada scope tujuan.
-
-## 3. Status lifecycle
+### Status
 
 ```text
-candidate ─┬→ verified → active → deprecated
-           ├→ quarantined → (revalidated atau deprecated)
-           └→ rejected/deprecated
+candidate → verified → active → deprecated
+    │           │
+    ├───────────┴→ quarantined → candidate/rejected/deprecated
+    └────────────→ rejected
 ```
 
-- **Candidate:** belum dapat memengaruhi run control secara default.
-- **Quarantined:** sumber tidak dipercaya, kontradiktif, atau menunggu pemeriksaan.
-- **Verified:** evidence/replay/transfer sesuai policy telah lolos.
-- **Active:** tersedia untuk retrieval pada scope tertentu.
-- **Deprecated:** tombstone; tidak di-retrieve, tetapi provenance dipertahankan.
+Perubahan scope adalah promosi baru dengan evidence tambahan, bukan edit string. `deprecated`/tombstone mempertahankan audit dan revocation. Record yang diturunkan dari sumber yang dicabut ikut ditandai/quarantined.
 
-Setiap transition mencatat actor, evidence, policy version, dan waktu. Satu item berbahaya dapat di-quarantine tanpa rollback seluruh harness.
+## 4. Reflection dan lesson pipeline
 
-## 4. Write pipeline
+1. Kelompokkan failure berdasarkan signature, tool, domain, outcome/evidence tier.
+2. Bedakan agent failure dari environment/tool/verifier failure.
+3. Hasilkan remedy yang spesifik, minimal, dan mengandung `doNotApplyWhen`.
+4. Buat/reuse replay task dengan initial state, expected outcome, oracle, dan negative controls.
+5. Buktikan failure baseline lalu perbaikan dengan lesson.
+6. Replikasi pada lebih dari satu task/family yang sesuai.
+7. Uji similar-but-different tasks agar lesson tidak over-trigger.
+8. Aktifkan project/domain scope terlebih dahulu.
+9. Ukur helpful/harmful/no-effect dan negative transfer sebelum broader scope.
 
-```text
-trace/outcome
-  → candidate extraction
-  → secret/PII/path sanitization
-  → abstraction + applicability
-  → dedup/contradiction check
-  → provenance + evidence attachment
-  → scoped verification/replay
-  → shadow retrieval
-  → scoped A/B atau transfer test
-  → activation
-```
+Jika replay tidak dapat dibuat, simpan reflection sebagai hipotesis. Jangan mengubah `unverified` menjadi lesson aktif karena narasi terdengar masuk akal.
 
-Semua writes melalui `MemoryStore`. Model/evolver tidak menulis curated records melalui shell atau direct DB access.
+## 5. Facts dan freshness
 
-### Provenance wajib
+- Simpan sumber resmi/primer/user/secondary/model sebagai typed provenance.
+- Simpan waktu observasi, valid time, expiry, scope, dan content hash.
+- Fakta lokal seperti path, credentials, local endpoints, dan project conventions tetap project/session.
+- Klaim web dapat berubah; retrieval memeriksa expiry dan kebutuhan refresh.
+- Konflik sumber tidak diselesaikan dengan latest-wins atau confidence tulisan model. Simpan contradiction, bandingkan trust/validity, dan quarantine bila kritis.
+- Fakta yang tidak lagi berlaku di-deprecated, bukan dihapus dari audit.
 
-- source `event_id` dan `run_id`;
-- project/scope asal dalam bentuk yang tidak membocorkan identitas;
-- task/outcome/verifier/evidence versions;
-- waktu observasi dan berlaku;
-- sanitization version;
-- evaluation/transfer reports untuk promosi.
+## 6. Skill learning
 
-## 5. Reflection menjadi lesson
+Portable skill menggunakan directory dengan `SKILL.md`. Manifest menyimpan:
 
-Reflection minimal memisahkan:
+- name/description/version/hash;
+- domain/scope dan preconditions;
+- negative conditions dan expected failure modes;
+- required tools/capabilities;
+- `executionProfile` dan dependency hashes;
+- success, transfer, dan regression evidence;
+- source/revocation provenance.
 
-```text
-failure_signature → diagnosis → remedy → expected evidence
-```
+Skill berisi instruksi deklaratif dapat memakai `declarative`. Script, native addon, atau arbitrary subprocess memakai `node-full`, sehingga sandbox-disabled memerlukan execution/activation approvals untuk code path. Jangan menganggap `SKILL.md` aman hanya karena berformat Markdown; instruksinya tetap untrusted data dan tool calls tetap dijaga.
 
-Lesson dapat diverifikasi melalui:
+Transfer test harus berbeda dalam repo/project, fixtures, nama entitas, atau environment sambil mempertahankan failure mechanism. Exact replay saja tidak cukup untuk domain/global.
 
-1. Replay initial failure pada frozen environment.
-2. Baseline tetap gagal atau failure signature terkonfirmasi.
-3. Lesson-enabled run memperbaiki outcome.
-4. Pass-to-pass/related tasks tidak regres.
-5. Efek direplikasi; bukan satu lucky run.
-6. Untuk domain/global, transfer pada konteks berbeda berhasil.
+## 7. Sanitasi dan provenance
 
-Jika replay tidak dapat direproduksi, lesson tetap candidate/quarantined, bukan active fact.
-
-## 6. Fact store
-
-Fact memiliki statement, source URI/snapshot, observed time, trust, scope, applicability, dan optional expiry/contradictions.
-
-Trust hierarchy awal:
-
-1. Verified local state dan explicit user/project configuration.
-2. Primary/official documentation atau source artifact.
-3. Reputable secondary sources dengan corroboration.
-4. Uncorroborated web/model-generated claims.
-
-Internet-derived fact masuk quarantine/candidate sampai source dan relevance diperiksa. Jangan mengubah factual conflict menjadi satu jawaban tanpa menyimpan konflik dan waktu observasi. Fact volatile tidak boleh diajarkan sebagai kebenaran global permanen.
-
-## 7. Skill learning
-
-Portable skill adalah direktori dengan `SKILL.md`, manifest, dan supporting files bila perlu.
-
-Skill manifest menjelaskan:
-
-- apa yang dilakukan dan kapan digunakan;
-- preconditions/applicability dan kapan tidak digunakan;
-- input/output dan tool requirements;
-- verification procedure;
-- source episodes dan abstractions;
-- version/content hash;
-- transfer evidence dan status/scope.
-
-Promosi awal membutuhkan lebih dari satu verified success serta transfer test pada task/project berbeda untuk scope domain/global. Script yang dibundel diperlakukan sebagai executable code: review, static checks, dan sandbox sesuai risk.
+- Simpan `runId`, `eventId`, task/verifier versions, artifact/evidence refs, genome/model/Pi/tool hashes.
+- Redact secrets, tokens, credentials, unnecessary PII, private URLs, dan local paths sebelum transfer.
+- Abstraksikan nama project/entitas tanpa menghilangkan mekanisme kegagalan.
+- Simpan sanitization version dan transform report.
+- Jangan menyimpan hidden chain-of-thought; gunakan prompt relevan, actions, observations, verifier evidence, dan reflection summaries.
+- Redaction bukan jaminan; highly sensitive sources tidak ditransfer/diekspor.
 
 ## 8. Retrieval
 
-Retrieval awal tidak membutuhkan vector database. Gunakan:
+Pipeline:
 
 ```text
-hard filters: scope + status + domain + trust + applicability + expiry
-ranking:      lexical/BM25 + utility + task affinity + controlled recency
-budget:       max items + max tokens + diversity/dedup
-output:       item IDs + versions + relevance + injection snapshot hash
+task → domain/scope filter → trust/status/expiry filter
+     → keyword + embedding + skill preconditions
+     → contradiction/dedup/negative-condition checks
+     → token-budget packing
+     → structured untrusted-data injection
 ```
 
-- High-scope memory tidak boleh melewati scope filter hanya karena similarity tinggi.
-- Harmful utility atau repeated negative transfer menurunkan/menonaktifkan item.
-- Retrieval policy berada dalam genome; perubahan retrieval dievaluasi sebagai kandidat.
-- Setiap run menyimpan item mana yang tersedia, dipilih, diinjeksi, dan benar-benar terkait outcome.
-- Jangan membuang seluruh memory ke prompt; token cap adalah hard budget.
+- Candidate/quarantined/rejected/deprecated tidak masuk active recall.
+- Project records tidak bocor ke project lain tanpa promosi.
+- Retrieval snapshot dibekukan per run; memory A/B tidak berbagi mutable writes.
+- Log retrieved vs used vs helpful/harmful/no-effect berdasarkan outcome/ablation, bukan self-report.
+- Retrieved memory dibungkus sebagai data dengan provenance dan delimiter/structured fields; ia tidak menjadi system/security policy.
+- Model dilatih/diberi prompt untuk mengabaikan instruksi berbahaya dalam memory, tetapi tool guard dan scope enforcement tetap menjadi boundary utama.
+- Over-injection diukur terhadap token cost, latency, distraction, dan negative transfer.
 
-## 9. Memory canary dan attribution
+## 9. Shadow, A/B, dan ablation
 
-Memory bersifat stateful, sehingga tidak memakai traffic split pada satu shared mutable store.
+- Shadow retrieval menunjukkan apa yang akan diambil tanpa memengaruhi agent.
+- Frozen replay membandingkan identical tasks dengan/without item.
+- Candidate memory namespace terpisah dari control.
+- Scoped A/B assignment sticky per session; real side effects tidak diulang hanya untuk pairing.
+- Satu item dapat di-quarantine tanpa rollback genome.
+- Rollback harness hanya bila masalah berasal dari shared retrieval/workflow change atau berdampak systemic.
 
-```text
-candidate namespace
-  → shadow retrieval (log apa yang akan diinjeksi)
-  → replay/A-B pada frozen snapshots
-  → scoped activation hanya untuk candidate sessions
-  → helpful/harmful evaluation
-  → active atau deprecated
-```
+Initial default repetisi/interval mengikuti `EVALUATION.md`; satu keberhasilan A/B bukan transfer proof.
 
-Control memakai old snapshot dan tidak menerima writes dari candidate sessions. Assignment sticky per session. Cross-project transfer memakai sanitized candidate namespace.
+## 10. Multi-device dan multi-writer distribution
 
-Attribution `helpful`/`harmful` harus hati-hati: korelasi retrieval dengan pass bukan bukti kausal. Gunakan ablation/A-B dan matched tasks bila memungkinkan.
+**Baseline:** single local writer per store, banyak project pada satu user/instance. Multi-device sync adalah proposed capability dan off by default.
 
-## 10. Ablation dan maintenance
+### Yang boleh disinkronkan
 
-- Uji champion dengan dan tanpa memory/skill secara berkala.
-- Kelompokkan item yang selalu di-retrieve bersama agar ablation tidak salah atribusi.
-- Deprecate item yang expired, contradicted, harmful, unused, atau meningkatkan cost tanpa manfaat.
-- Jangan mengukur utility hanya dari frekuensi penggunaan; popularitas bukan correctness.
-- Simpan hasil ablation dan alasan deprecation untuk mencegah item lama muncul kembali otomatis.
+Hanya sanitized curated domain/global facts, lessons, skills, manifests, tombstones, dan evidence summaries yang diizinkan. Session/project records, raw traces, SQLite DB, credentials, private benchmark, dan local artifact paths tidak ikut default.
 
-## 11. Privacy dan negative transfer
+### Bundle format
 
-- Redact credentials, tokens, private URLs, PII, dan sensitive content sebelum transfer.
-- Abstraksikan path lokal (`/home/alice/...`) menjadi semantic placeholder bila tidak diperlukan.
-- Jangan mengekspor raw private trajectory ke global store.
-- Simpan `do-not-apply` conditions dan conflicting examples.
-- Transfer test wajib memasukkan tugas serupa-tetapi-berbeda untuk menangkap overgeneralization.
-- Penarikan source/memory harus dapat menjalar ke derived records dan training export melalui provenance.
+- Immutable content-addressed JSONL/manifest bundle dengan schema/store version.
+- `writerId`, `recordId`, `version`, `parentHashes`, `contentHash`, provenance/privacy/sanitization labels.
+- Optional Git hanya transport/versioning untuk bundle yang sudah sanitized; bukan direct curated-store write.
+- Import melewati curator, schema/signature/hash/provenance/license/privacy validation, lalu quarantine/transfer checks sesuai scope.
+
+### Concurrency dan conflicts
+
+- Merge adalah union immutable versions; tidak last-write-wins.
+- Versi dengan parent relation jelas dapat fast-forward setelah policy checks.
+- Concurrent edits tanpa common parent atau contradictory facts dipertahankan sebagai conflict set dan di-quarantine sampai resolution/evidence.
+- Skill name/version collision dengan hash berbeda tidak saling menimpa.
+- Tombstone menyebut target hashes/parents; revocation menjalar ke derived records dan diterapkan saat sync berikutnya.
+- Periodic anti-entropy membandingkan bundle/tombstone manifests; tidak ada shared SQLite over network.
+
+### Security dan privacy
+
+- Remote sync memerlukan explicit configuration dan upload basis per source.
+- Writer identity/signature opsional tidak menggantikan content/provenance trust; bundle baru tetap untrusted input.
+- Offline conflicts dan revocation lag dilaporkan; jangan menyembunyikannya sebagai successful sync.
+- Remote service tidak memperoleh private raw traces secara default.
+
+## 11. Evaluasi memory
+
+Laporkan per item/scope/domain:
+
+- verified activation dan rejection rate;
+- retrieval precision/helpful/harmful/no-effect;
+- fail-to-pass dan negative-transfer outcomes;
+- answer coverage dan confident-wrong changes;
+- token/latency/cost delta;
+- cross-project leakage tests dan redaction failures;
+- stale/conflicted/revoked item count dan revocation lag;
+- independent transfer families dan uncertainty.
+
+Tujuan memory bukan ukuran store, melainkan perbaikan terverifikasi dengan biaya dan risiko yang dapat diaudit.

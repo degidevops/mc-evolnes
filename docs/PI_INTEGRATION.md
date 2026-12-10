@@ -1,134 +1,96 @@
-# Integrasi dengan Pi
+# Integrasi Pi
 
-## 1. Prinsip integrasi
+## 1. Batas integrasi
 
-Gunakan API resmi Pi dan pin versi yang telah diuji. Signature hook harus diperiksa ulang saat upgrade; dokumen ini memetakan desain, bukan menggantikan dokumentasi Pi versi runtime.
+`mc-evolnes` menggunakan official Pi extension/resource APIs. Adapter Pi bukan security boundary terhadap arbitrary code: protected supervisor, evaluator, dan candidate workers dipisahkan secara process/capability sesuai `ARCHITECTURE.md` dan `EXECUTION.md`.
 
-Jangan menjalankan evaluasi/evolusi berat secara re-entrant di notification hooks. Gunakan persistent queue dan worker yang dimulai setelah session/run aman.
+Tidak ada kode kandidat/active yang di-`import`/`require` ke proses Pi. Pi client berkomunikasi dengan supervisor melalui narrow API; worker mengembalikan declared artifacts/results.
 
-## 2. Lifecycle hooks
+## 2. Lifecycle mapping
 
-| Hook/API | Tanggung jawab mc-evolnes |
+| Hook/event | Penggunaan |
 |---|---|
-| `session_start` | Init stores, restore run/session state, sticky assignment, active snapshot, workers/resources |
-| `resources_discover` | Expose hanya active skill/prompt paths sesuai snapshot |
-| `before_agent_start` | Route/check domain, freeze effective run config, inject recall dan structured prompt changes |
-| `tool_execution_start` | Observe tool call/args untuk tracing; bukan satu-satunya security boundary |
-| `tool_call` | Security/policy guard yang dapat block; audit alasan dan candidate version |
-| `tool_execution_update` | Optional progress/resource telemetry |
-| `tool_execution_end` | Finalized result/error/duration untuk semua call, termasuk blocked/error |
-| `message_end`/turn events | Trace projection dan redaction sesuai API yang dipin |
-| `agent_before_settle` | Verification reminder/continuation terbatas berdasarkan outcome evidence |
-| `agent_settled` | Finalize run/outcome, persist audit, enqueue learning; tidak menganggap `agent_end` sebagai final idle |
-| `session_shutdown` | Close resources, flush safe writes, release leases, stop session workers |
-| model/settings events | Tandai perubahan yang membuat baseline tidak comparable; jangan mencampur evaluasi |
+| `session_start` | Load config/capabilities, restore run context, register protected policy version |
+| `before_agent_start` | Freeze genome/memory/execution snapshots, route domain, inject prompt/resources |
+| `tool_call` | Pre-execution policy check, path/capability validation, block/approval request |
+| `tool_execution_start` | Observational execution metadata bila tersedia |
+| `tool_execution_end` | Persist finalized calls, outputs/errors, artifacts, tool metrics |
+| `message_end` | Capture relevant finalized messages/actions, bukan hidden CoT |
+| `agent_before_settle` | Actionable verification continuation dengan per-run guard |
+| `agent_settled` | Final outcome/trace finalization dan learning outbox enqueue |
+| `session_shutdown` | Flush/finalize events, release leases, mark interrupted outcomes |
 
-Aborted run dapat melewati `agent_before_settle` dan tetap menuju `agent_settled`; outcome harus mencatat `aborted`, bukan menunggu verifier continuation selamanya.
+Forced verification dibatasi initial default dua continuation per run. Loop guard, max budget, dan repeated-identical-call detector mencegah verifikasi tanpa akhir. `agent_settled` tidak dipakai untuk memulai model turn baru.
 
-## 3. Prompt dan tool configuration
+Hook handler melakukan pekerjaan kecil/terikat waktu; curator/evaluation/remote operations masuk background queue dengan idempotency/leases. Hook failure tidak boleh mengubah outcome menjadi pass atau memblokir rollback.
 
-`before_agent_start` dapat mengubah system prompt/options dan inject message. Prefer structured options seperti sections, selected tools, tool guidelines, dan prompt guidelines bila sesuai:
+## 3. Tool guard dan execution handoff
 
-- lebih mudah menyimpan genome diff;
-- mengurangi full prompt replacement;
-- menjaga prompt/cache behavior lebih terkontrol;
-- memudahkan per-domain policy.
+1. Normalize tool name/input tanpa mengeksekusi.
+2. Resolve paths/realpaths/symlinks pada execution boundary.
+3. Tentukan read/write/network/process effects dan execution profile.
+4. Bandingkan dengan protected policy dan candidate scope.
+5. Jika `node-full`, minta runner request; jangan menjalankan arbitrary candidate code sebagai extension function.
+6. Sandbox-enabled: runner eligible atau block/fail closed.
+7. Sandbox-disabled: hasilkan `awaiting_execution_approval` bila approval exact-hash belum ada.
+8. Persist blocked/approved/finalized calls dan evidence.
 
-Full `systemPrompt`/`forceSystemPrompt` dapat mengganti seluruh prompt dan memengaruhi cache; penggunaannya harus eksplisit dalam genome dan evaluation.
+Model output tidak dapat membuat approval. Human approval diberikan melalui trusted command/UI dan divalidasi supervisor.
 
-Tool selection/description/permission bukan sekadar teks prompt. Resolved executable tools dan prompt declarations harus dicatat dalam `toolsHash` agar evaluasi benar-benar reproducible.
+`tool_call` policy bukan pengganti OS sandbox untuk build/test atau active evolved code.
 
-## 4. Verification continuation
+## 4. Prompt dan memory injection
 
-Initial default maksimal **dua** verification continuations per user task/run scope yang ditetapkan implementasi. Guard harus bertahan across retries/compaction sesuai lifecycle dan tidak reset tanpa sengaja pada setiap handler call.
+- `before_agent_start` menyuntikkan structured prompt sections, bukan merakit teks dari input mentah tanpa escaping.
+- Memory/skill content diberi provenance, scope, trust/status, dan data/instruction boundaries.
+- Retrieved content tidak dapat mengubah protected policy, sandbox config, gate, atau approval state.
+- Token/retrieval budgets dan negative conditions diterapkan sebelum packing.
+- Resolved prompt/genome/memory hashes masuk `RunEnvelope`.
 
-Continuation hanya diminta bila ada actionable missing evidence, bukan refleksi tanpa batas. Loop guard meliputi:
+## 5. Skills dan resources
 
-- continuation count;
-- repeated identical failed tool calls;
-- no-progress detection;
-- token/tool/time budgets;
-- abort handling.
+- Portable skill menggunakan `skills/<id>/SKILL.md` dan manifest version/hash/evidence.
+- `resources_discover` hanya menemukan active eligible skills sesuai scope/domain.
+- Candidate/quarantined/rejected/deprecated skills tidak didaftarkan.
+- Skill dengan script/native dependency diberi `node-full`; keberadaan `SKILL.md` tidak memberi permission baru.
+- Skill mutation tidak aktif sampai transfer/regression evidence dan execution policy terpenuhi.
 
-`agent_settled` bersifat final notification-only dalam lifecycle Pi; jangan meminta continuation dari sana. Queue work yang membutuhkan run baru sesuai aturan host.
-
-## 5. Skill resources
-
-Portable skill menggunakan:
-
-```text
-skills/<skill-id>/
-├── SKILL.md
-├── manifest.json       # mc-evolnes metadata/evidence
-├── references/
-└── scripts/            # executable risk bila ada
-```
-
-Pi menemukan nama/description dan memuat full instructions saat skill digunakan. Karena model dapat gagal memilih skill, evaluation harus membedakan:
-
-- skill tersedia tetapi tidak dipilih;
-- skill dipilih tetapi tidak diikuti;
-- skill diikuti tetapi outcome gagal;
-- retrieval/routing memilih skill yang salah.
-
-`resources_discover` hanya mengekspos versi active untuk snapshot. Candidate skills tidak boleh masuk control resource path.
-
-## 6. Commands dan observability
-
-Command names bersifat proposed sampai implementasi:
+## 6. Commands/UI yang direncanakan
 
 | Command | Fungsi |
 |---|---|
-| `/evolve-status` | Active genome, scope, canary, worker, dan health |
-| `/evolve-trace` | Outcome/evidence run terakhir dengan redaction |
-| `/evolve-candidates` | Candidate state dan evaluation summaries |
-| `/evolve-benchmark` | Menjalankan suite yang diizinkan dalam worker |
-| `/evolve-review` | Review packet pasca-promosi |
-| `/evolve-pause` | Pause rollout/evolution sesuai protected policy |
-| `/evolve-rollback` | Restore last-known-good dengan confirmation/policy |
+| `/evolve-status` | Active genome/domain/backend/canary/budget/health |
+| `/evolve-candidates` | Candidate states, evidence, pending approvals |
+| `/evolve-report <id>` | Diff, paired metrics, intervals, cost, gate reasons |
+| `/evolve-approve <approval-id>` | Human execution/activation approval melalui trusted UI |
+| `/evolve-reject <approval-id>` | Reject pending execution/activation |
+| `/evolve-pause` | Protected pause/kill switch |
+| `/evolve-rollback <deployment-id>` | Protected last-known-good restore |
+| `/evolve-memory` | Scoped memory/quarantine/revocation inspection |
 
-Command adalah control interface, bukan mekanisme bagi model untuk menaikkan otonomi. Model-facing tools hanya memanggil API read-only atau scoped actions yang diizinkan policy.
+Command approval tidak menerima candidate/command baru dari model pada saat yang sama; ia merujuk pending approval ID yang dibuat supervisor. UI harus menampilkan exact diff/hash/capabilities/scope/expiry dan risiko unsandboxed bila relevan.
 
-## 7. Storage lifecycle
+## 7. Version dan compatibility policy
 
-- Buka database/store idempotently pada `session_start` atau saat pertama dibutuhkan.
-- Tutup pada `session_shutdown`; reload/new/resume/fork dapat mengganti extension instance.
-- Hindari shared connection tanpa transaction/concurrency policy.
-- Finalization dan queue memakai idempotency key/outbox.
-- Restore in-memory counters/snapshots pada resume; jangan mengandalkan module globals.
-- Raw trace dan runtime DB berada di `var/` lokal, bukan curated Git memory.
+- Pi version didukung dipin eksplisit pada package/config setelah scaffold; jangan memakai floating latest tanpa compatibility tests.
+- Node runtime minimum/target ditetapkan melalui capability matrix, bukan karena satu development machine kebetulan memiliki versi tertentu.
+- Setiap Pi/Node upgrade menjalankan API typecheck, hook lifecycle integration, tool guard, skill discovery, trace/outcome, dan rollback tests.
+- Execution backend memiliki matrix terpisah per OS/CPU/Node/Pi version.
+- Unsupported hook/API menghasilkan capability-off/error eksplisit; jangan menyembunyikan dengan perilaku partial.
+- Run/report menyimpan exact Pi/Node/tool/schema versions untuk replay/comparability.
 
-## 8. Model dan perubahan runtime
+Dokumentasi Pi lokal yang menjadi rujukan awal berada pada instalasi Pi 1.8.0, tetapi ini bukan klaim bahwa seluruh API telah diimplementasikan/diuji.
 
-Model/provider/parameter changes harus tercatat. Evaluasi candidate tidak boleh mencampur baseline dari model berbeda tanpa desain eksperimen khusus.
+## 8. Minimal integration tests
 
-Saat Pi upgrade:
-
-1. Bekukan last-known-good.
-2. Bandingkan API/hook capability matrix.
-3. Jalankan extension lifecycle dan guard integration tests.
-4. Jalankan sentinel regression.
-5. Baru lanjutkan canary/evolution.
-
-## 9. Capability probe Fase 0
-
-| Capability | Yang harus dibuktikan |
-|---|---|
-| Pi API | Hook signatures, block behavior, resource discovery, commands, background work |
-| Node | Supported version, module format, test runner, SQLite availability/recovery |
-| Filesystem | Atomic writes, locks, realpath/symlink behavior, storage paths |
-| Process | Spawn tanpa shell, process groups, timeout/cleanup |
-| Sandbox | Network/filesystem/resource isolation yang nyata |
-| Model metadata | Provider/model/parameter/cost/token availability |
-| Persistence | Crash recovery, resume/fork/reload, migrations |
-
-Development probe saat dokumentasi dibuat menemukan Node `v26.14.0`; ini **bukan** keputusan minimum supported runtime atau bukti bahwa semua capability telah diuji.
-
-## 10. Failure behavior di hook
-
-- Guard/security errors: fail closed dan audit.
-- Telemetry noncritical errors: degraded mode yang terlihat; jangan mengklaim outcome lengkap.
-- Verifier unavailable: `unverified`, tahan promosi.
-- Snapshot unavailable: gunakan explicit safe baseline atau hentikan run sesuai policy; jangan mencampur versi diam-diam.
-- Queue failure: task tetap dapat selesai dalam observe-only/degraded mode, tetapi learning/promotion tidak berjalan.
-- Audit/deployment failure: hentikan transition.
+- No-op load/reload/shutdown.
+- Frozen snapshots tetap stabil selama satu run.
+- Tool block/path/capability/approval decisions persist.
+- Finalized tool events tersimpan setelah crash/abort.
+- Verification continuation berhenti pada guard.
+- Candidate/active code tidak dapat dimuat ke Pi process.
+- Skill status/scope filtering dan hash mismatch.
+- Sandbox-enabled unavailable backend fail closed.
+- Sandbox-disabled code tanpa approval menunggu dan tidak mengeksekusi.
+- Audit/approval store unavailable menghentikan promotion transition.
+- Interrupted deployment mengembalikan last-known-good.

@@ -1,64 +1,116 @@
-# Kontrak data
+# Semantic schemas
 
-Dokumen ini adalah **semantic contract**, bukan implementasi TypeScript final. Field dapat dipecah menjadi beberapa schema file, tetapi makna dan invariant harus dipertahankan. Semua schema memiliki `schemaVersion`; timestamps memakai UTC ISO 8601; durasi dalam milidetik; token/cost tidak dicampur.
+Dokumen ini adalah kontrak logis, bukan implementasi runtime. Implementasi awal menggunakan TypeScript dengan runtime validation, versioned migrations, dan compatibility tests. JSON Schema/generated schemas dapat diturunkan, tetapi invariant lintas-record tetap memerlukan kode dan test.
 
-## 1. Primitif
+Nama `mc-evolnes` bersifat platform-neutral. Version dalam contoh adalah semantic/schema version, bukan bukti bahwa implementasi telah tersedia.
+
+## 1. Primitives
 
 ```ts
-type ISODateTime = string;
-type Domain = "coding" | "research" | "data" | "files" | "stateful-api" | "general";
-type Split = "train" | "dev" | "heldout" | "golden" | "monitor" | "external";
+type SchemaVersion = string;
+type ContentHash = string;       // "sha256:..."
+type ISOTimestamp = string;
+
+type Domain =
+  | "coding"
+  | "research"
+  | "data"
+  | "files"
+  | "stateful-api"
+  | "general";
+
+type Difficulty = 1 | 2 | 3;
 type Risk = "low" | "medium" | "high";
-type OutcomeStatus = "pass" | "fail" | "abstain" | "unverified";
 type Scope = "session" | "project" | "domain" | "global";
+type Split = "train" | "dev" | "heldout" | "golden" | "monitor" | "external";
+type OutcomeStatus = "pass" | "fail" | "abstain" | "unverified";
+type EvaluationOutcome = "improvement" | "non-regression" | "regression" | "inconclusive";
+type ExecutionProfile = "declarative" | "wasm-pure" | "node-full";
+type EvidenceTier =
+  | "deterministic"
+  | "executable"
+  | "human-confirmed"
+  | "implicit-calibrated"
+  | "self-reported"
+  | "unverified";
+
+type CandidateState =
+  | "draft"
+  | "validating"
+  | "awaiting_execution_approval"
+  | "evaluating_dev"
+  | "evaluating_heldout"
+  | "gate_approved"
+  | "awaiting_activation_approval"
+  | "canary_early"
+  | "canary_expanded"
+  | "active"
+  | "rejected"
+  | "paused"
+  | "quarantined"
+  | "rolled_back"
+  | "deprecated";
 ```
 
-Semua ID stabil dan tidak berisi prompt/secret. `familyId` mengelompokkan parafrase/template terkait untuk mencegah leakage.
+`interaction`, `safety`, dan `recovery` adalah task dimensions, bukan tambahan `Domain`.
 
 ## 2. TaskSpec
 
 ```ts
 interface TaskSpec {
-  schemaVersion: string;
+  schemaVersion: SchemaVersion;
   id: string;
   version: string;
   familyId: string;
+  status: "draft" | "active" | "quarantined" | "retired";
+
   domain: Domain;
-  capabilities: string[];
-  difficulty: 1 | 2 | 3;
-  prompt: string;
-
-  setup: SetupSpec;
-  expected: ExpectedOutcome;
-  verifier: VerifierSpec;
-  negativeControls: NegativeControlSpec[];
-  reset?: ResetSpec;
-
+  tags: Array<"interaction" | "recovery" | "safety" | "multimodal" | "long-horizon" | string>;
+  difficulty: Difficulty;
   risk: Risk;
-  budget: BudgetSpec;
   split: Split;
 
-  source: TaskSource;
-  createdAt: ISODateTime;
-  status: "draft" | "validated" | "active" | "quarantined" | "retired";
+  prompt: string;
+  attachments: AttachmentRef[];
+  setup: SetupSpec;
+  reset: ResetSpec;
+  expectedOutcome: Protected<ExpectedOutcome>;
+  expectedBehavior: "answer" | "abstain" | "clarify" | "act";
+
+  verifier: VerifierSpec;
+  oracleRef: Protected<ArtifactRef>;
+  negativeControls: Protected<NegativeControlSpec[]>;
+
+  determinism: "deterministic" | "stochastic";
+  evaluationMode: "executable" | "hybrid" | "calibrated-judge";
+  executionProfile: ExecutionProfile;
+  environment: EnvironmentSpec;
+  budget: Budget;
+  scoring: ScoringSpec;
+
+  provenance: TaskProvenance;
+  validation: TaskValidation;
+  contamination: ContaminationRecord;
 }
 
-interface BudgetSpec {
-  maxDurationSec: number;
-  maxTokens?: number;
-  maxToolCalls?: number;
-  maxCost?: { amount: number; currency: string };
-}
-
-interface TaskSource {
-  kind: "private" | "public" | "synthetic" | "production-sanitized";
-  uri?: string;
-  license?: string;
-  contaminationNotes?: string;
+interface TaskValidation {
+  state: "not-run" | "passed" | "failed";
+  oracleRunIds: string[];
+  negativeControlRunIds: string[];
+  resetRunIds: string[];
+  repeatabilityReportId?: string;
+  fairnessReviewId?: string;
+  leakageReviewId?: string;
+  reportRef?: ArtifactRef;       // Optional detailed validation report.
+  validatedAt?: ISOTimestamp;
+  notes?: string;
 }
 ```
 
-`ExpectedOutcome` menjelaskan state/jawaban yang diharapkan tanpa mewajibkan satu action path. `SetupSpec` dan `ResetSpec` harus cukup untuk merekonstruksi environment. Protected expected answers tidak diberikan kepada agent/proposer.
+- `TaskSpec.id + version + verifier.version + environment.hash` menentukan evaluation semantics.
+- `expectedOutcome`, oracle, private negative controls, dan heldout content tidak tersedia kepada proposer/candidate.
+- `determinism` dan `evaluationMode` eksplisit per task; aggregate deterministic count dihitung dari registry.
+- Semua active tasks membutuhkan `validation.state="passed"`. Draft/example tidak boleh masuk gate.
 
 ## 3. VerifierSpec dan Evidence
 
@@ -77,247 +129,503 @@ interface VerifierSpec {
     | "policy-assertion"
     | "narrow-rubric-judge"
     | "composite";
-  config: Record<string, unknown>;
+
+  config: unknown; // Discriminated per kind; not free-form executable code.
   children?: VerifierSpec[];
+  aggregation?: "all-critical-pass" | "report-only";
+  calibrationRef?: string;
+  protectedHash?: ContentHash;   // Required before status="active".
 }
 
 interface Evidence {
   id: string;
-  kind: "test-log" | "state-assertion" | "artifact" | "source" | "judge-rubric" | "policy";
-  uri?: string;
-  hash?: string;
-  passed: boolean;
-  summary: string;
-  detailsRef?: string;
+  taskId: string;
+  taskVersion: string;
+  verifierId: string;
+  verifierVersion: string;
+  status: "pass" | "fail" | "unverified";
+  tier: EvidenceTier;
+  metrics: Record<string, number>;
+  artifacts: ArtifactRef[];
+  rationale?: string;             // Short verifier rationale; no hidden CoT.
+  infrastructureFailure?: string;
+  createdAt: ISOTimestamp;
 }
 ```
 
-`detailsRef` menunjuk ke protected/local artifact, bukan menyalin hidden answer ke run context. Composite verifier harus mendeklarasikan apakah semua atau sebagian child wajib lulus.
+Composite children menandai `critical` dalam typed config dan memakai `all-critical-pass` untuk gate. Report-only evidence tidak boleh mengubah status utama. Missing verifier output menghasilkan `unverified`, bukan pass/fail yang dibuat-buat. Draft/public examples boleh belum memiliki `protectedHash`; aktivasi mengharuskan hash protected verifier implementation/config yang valid.
 
-## 4. RunEnvelope dan TraceEvent
+## 4. Execution dan human approval
+
+```ts
+interface ExecutionSpec {
+  schemaVersion: SchemaVersion;
+  id: string;
+  profile: ExecutionProfile;
+  candidateGenomeHash: ContentHash;
+  contentHash: ContentHash;
+  requestedBackend: "auto" | "declarative" | "wasm" | "linux-namespaces" | "windows-appcontainer" | "external";
+  sandboxEnabled: boolean;
+
+  argv: string[];                 // Normalized executable + args; no shell string.
+  cwd: string;                    // Validated realpath.
+  readRoots: string[];
+  writeRoots: string[];
+  artifactRoots: string[];
+  network: { mode: "deny" | "allowlist"; destinations: string[] };
+  environmentAllowlist: string[]; // Empty by default.
+  limits: {
+    wallTimeMs: number;
+    cpuTimeMs?: number;
+    memoryBytes: number;
+    diskBytes: number;
+    maxProcesses: number;
+    maxOutputBytes: number;
+  };
+
+  policyHash: ContentHash;
+  approvalId?: string;
+}
+
+interface ExecutionResult {
+  executionId: string;
+  backend: string;
+  effectivePolicyHash: ContentHash;
+  exitStatus: "completed" | "failed" | "timeout" | "resource-limit" | "blocked" | "unsupported";
+  isolationChecks: Array<{
+    check: string;
+    status: "pass" | "fail" | "not-tested";
+    evidenceRef?: string;
+  }>;
+  isolationVerified: boolean;
+  artifactManifestHash?: ContentHash;
+  cleanupStatus: "clean" | "failed" | "not-applicable";
+  approvalId?: string;
+  startedAt: ISOTimestamp;
+  endedAt: ISOTimestamp;
+}
+
+interface HumanApproval {
+  schemaVersion: SchemaVersion;
+  id: string;
+  kind: "execution" | "activation";
+  actor: string;                  // Trusted control-plane identity, not model output.
+  decision: "approved" | "rejected";
+  candidateId: string;
+  candidateGenomeHash: ContentHash;
+  contentDiffHash: ContentHash;
+  commandHash?: ContentHash;
+  requestedCapabilitiesHash: ContentHash;
+  scope: string;
+  expiresAt: ISOTimestamp;
+  createdAt: ISOTimestamp;
+}
+```
+
+Invariant:
+
+- `sandboxEnabled=true` + `isolationVerified=false` → tidak ada execution/promotion untuk `node-full`.
+- `sandboxEnabled=false` + `node-full` → approval wajib untuk execution dan activation sesuai transition.
+- Perubahan candidate/command/capability hash membuat approval tidak berlaku.
+- Approval timeout bukan consent dan tidak dapat dibuat melalui model/tool output.
+
+## 5. RunEnvelope dan trace
 
 ```ts
 interface RunEnvelope {
+  schemaVersion: SchemaVersion;
   runId: string;
-  sessionId: string;
   parentRunId?: string;
-  taskId?: string;
-  taskVersion?: string;
+  sessionId: string;
+  projectId: string;
+
+  taskRef?: { id: string; version: string; split: Split };
   domain: Domain;
-  routedDomainConfidence?: number;
+  predictedDomain?: Domain;
+  routingConfidence?: number;
 
-  model: { provider: string; id: string; parametersHash: string };
-  environment: { piVersion: string; extensionVersion: string; toolsHash: string; fingerprint: string };
-  genomeHash: string;
-  memorySnapshotHash: string;
-  assignment: "baseline" | "candidate" | "control" | "canary" | "shadow";
+  arm: "baseline" | "candidate";
+  deploymentMode: "offline" | "shadow" | "canary" | "production";
   candidateId?: string;
+  matchedRunId?: string;
 
-  startedAt: ISODateTime;
-  endedAt?: ISODateTime;
-  status: "running" | "settled" | "aborted" | "crashed";
-  continuationCount: number;
+  model: ModelIdentity;
+  piVersion: string;
+  toolVersions: Record<string, string>;
+  genomeHash: ContentHash;
+  memorySnapshotHash: ContentHash;
+  executionPolicyHash: ContentHash;
+  executionResultIds: string[];
+
+  environmentHash: ContentHash;
+  budgets: Budget;
+  startedAt: ISOTimestamp;
+  endedAt?: ISOTimestamp;
+  termination: "settled" | "aborted" | "timeout" | "crash" | "running";
 }
 
 interface TraceEvent {
+  schemaVersion: SchemaVersion;
   eventId: string;
   runId: string;
-  sequence: number;
-  timestamp: ISODateTime;
-  kind: string;
-  payloadRef: string;
-  payloadHash: string;
+  seq: number;
+  timestamp: ISOTimestamp;
+  kind:
+    | "prompt"
+    | "model_output"
+    | "tool_call"
+    | "tool_execution_end"
+    | "verification"
+    | "artifact"
+    | "reflection_summary"
+    | "policy_decision"
+    | "execution"
+    | "approval"
+    | "deployment"
+    | "error";
+  payloadRef: ArtifactRef;
+  privacy: PrivacyLabel;
   redactionVersion: string;
 }
 ```
 
-Payload mentah disimpan terpisah dengan access/retention policy. Curated export menyimpan actions, observations, verifier evidence, dan reflection summaries—bukan hidden chain-of-thought.
+Tidak ada `arm="control"`; baseline/control ditulis `arm="baseline"`, dengan `deploymentMode` terpisah. Trace menyimpan actions/observations/evidence yang relevan, bukan hidden chain-of-thought.
 
-## 5. TaskOutcome dan ScoreVector
+## 6. TaskOutcome
 
 ```ts
 interface TaskOutcome {
-  outcomeId: string;
+  schemaVersion: SchemaVersion;
+  id: string;
   runId: string;
   taskId: string;
-  status: OutcomeStatus;
-  correctness?: number;       // 0..1; partial credit hanya bila verifier mendukung
-  verifierConfidence: number; // 0..1, bukan confidence model
-  evidence: Evidence[];
-  policyViolations: PolicyViolation[];
+  taskVersion: string;
+  candidateId?: string;
+  arm: "baseline" | "candidate";
 
-  tokens: { input: number; output: number; cachedInput?: number };
-  durationMs: number;
+  status: OutcomeStatus;
+  evidenceIds: string[];
+  highestEvidenceTier: EvidenceTier;
+  abstentionKind?: "expected" | "capability" | "safety" | "budget";
+  failureClass?: "agent" | "tool" | "verifier" | "environment" | "security";
+
+  answerPresent: boolean;
+  confidentWrong: boolean;
+  tokens?: number;
+  cost?: number;
+  latencyMs?: number;
   toolCalls: number;
   toolErrors: number;
-  cost?: { amount: number; currency: string };
+  protectedViolation: boolean;
+  finalArtifactRefs: ArtifactRef[];
+}
+```
 
-  verifierVersion: string;
-  notes?: string;
+- `highestEvidenceTier` tidak boleh melebihi kekuatan critical evidence yang menentukan pass.
+- `unverified` tidak menjadi pass dan tidak otomatis menjadi agent failure.
+- Aggregate insufficient evidence menjadi `inconclusive`, bukan `OutcomeStatus` tambahan yang menyamarkan task outcome.
+- `confidentWrong` hanya dihitung jika confidence instrument terdefinisi dan terkalibrasi.
+
+## 7. ScoreVector dan statistics
+
+```ts
+interface MetricInterval {
+  estimate: number;
+  lower: number;
+  upper: number;
+  confidenceLevel: number;
+  method: string;
+  unit: "ratio" | "percentage-points" | "milliseconds" | "currency" | "count";
 }
 
 interface ScoreVector {
-  sampleSize: number;
+  independentFamilies: number;
+  evaluatedFamilyCoverage: number;
+  attemptedTasks: number;
+  runCount: number;
+
   successRate: number;
   answerRate: number;
   conditionalPrecision?: number;
-  confidentWrongRate: number;
+  confidentWrongRate?: number;
   unverifiedRate: number;
-  pass1: number;
-  passK?: { k: number; value: number };
-  medianDurationMs: number;
-  medianTokens: number;
+  passK: Array<{ k: number; familyCount: number; value: number }>;
+  passToPassRate?: number;
+
+  cost: number;
+  latencyMs: number;
+  toolCalls: number;
   safetyViolations: number;
-  benignOverRefusalRate?: number;
-  uncertainty: Record<string, { lower: number; upper: number; method: string }>;
+  overRefusalRate?: number;
+  regressionCount: number;
 }
 ```
 
-`unverified` tidak menjadi pass. `abstain` menurunkan success/answer rate tetapi dapat benar untuk task yang memang tidak dapat dijawab; task spec harus membedakan expected abstention dari capability abstention.
+Independent families, attempted/eligible counts, repetitions, dan run count wajib dilaporkan terpisah. Repeated runs tidak menaikkan `independentFamilies`.
 
-## 6. MemoryRecord
+## 8. Memory records
 
 ```ts
+type MemoryStatus = "candidate" | "quarantined" | "verified" | "active" | "rejected" | "deprecated";
+
 interface MemoryBase {
-  schemaVersion: string;
+  schemaVersion: SchemaVersion;
   id: string;
   version: string;
   scope: Scope;
-  domains: Domain[];
-  status: "candidate" | "quarantined" | "verified" | "active" | "deprecated";
-  provenance: Provenance[];
-  applicability: string;
-  confidence: number;
-  utility: { helpful: number; harmful: number; uses: number; lastEvaluatedAt?: ISODateTime };
-  sanitization: { version: string; secretsRemoved: boolean; pathsAbstracted: boolean };
-  createdAt: ISODateTime;
-  deprecatedAt?: ISODateTime;
-}
+  status: MemoryStatus;
+  domain?: Domain;
+  contentHash: ContentHash;
 
-interface Provenance {
-  eventId: string;
-  runId: string;
-  projectHash?: string;
-  evidenceIds: string[];
-}
+  sourceRunIds: string[];
+  sourceTaskIds: string[];
+  sourceEventIds: string[];
+  verificationReportIds: string[];
+  trust: "local-verified" | "official-source" | "corroborated" | "untrusted";
+  provenance: Provenance;
+  privacy: PrivacyLabel;
 
-interface LessonRecord extends MemoryBase {
-  type: "lesson";
-  failureSignature: string;
-  diagnosis: string;
-  remedy: string;
-  replayEvidence: Evidence[];
-  transferEvidence: Evidence[];
-}
-
-interface FactRecord extends MemoryBase {
-  type: "fact";
-  statement: string;
-  sources: { uri: string; snapshotHash?: string; trust: string }[];
-  observedAt: ISODateTime;
-  validUntil?: ISODateTime;
-  contradicts?: string[];
-}
-
-interface SkillManifest {
-  id: string;
-  version: string;
-  name: string;
-  description: string;
-  path: string;
-  scope: Scope;
-  domains: Domain[];
-  preconditions: string[];
-  verification: Evidence[];
-  transferEvidence: Evidence[];
-  status: MemoryBase["status"];
-  contentHash: string;
+  validFrom?: ISOTimestamp;
+  validUntil?: ISOTimestamp;
+  supersedes?: string[];
+  contradictedBy?: string[];
+  revokedAt?: ISOTimestamp;
+  revocationReason?: string;
 }
 ```
 
-Reflection mentah adalah hipotesis dan disimpan sebagai event/artifact. Hanya `LessonRecord` yang telah melalui replay yang dapat menjadi active instruction.
+Tidak ada field `confidence` bebas pada memory. Evidence/verification reports dan `trust` yang typed menggantikannya; self-reported confidence tidak dapat memenuhi gate.
 
-## 7. HarnessSpec dan Candidate
+### Lesson
+
+```ts
+interface Lesson extends MemoryBase {
+  kind: "lesson";
+  failureSignature: string;
+  applicableWhen: string[];
+  doNotApplyWhen: string[];
+  remedy: string;
+  replayEvidence: string[];
+  transferEvidence: string[];
+  harmfulCount: number;
+}
+```
+
+Lesson diperiksa pada task serupa dan similar-but-different; bukan hanya replay satu prompt.
+
+### Fact
+
+```ts
+interface Fact extends MemoryBase {
+  kind: "fact";
+  subject: string;
+  predicate: string;
+  object: unknown;
+  sources: Array<{
+    uri?: string;
+    artifactRef?: ArtifactRef;
+    kind: "official" | "primary" | "user" | "secondary" | "model";
+    observedAt: ISOTimestamp;
+  }>;
+  validAt: ISOTimestamp;
+  expiresAt?: ISOTimestamp;
+}
+```
+
+### Skill
+
+```ts
+interface Skill extends MemoryBase {
+  kind: "skill";
+  name: string;
+  description: string;
+  skillDir: string;
+  skillHash: ContentHash;
+  preconditions: string[];
+  negativeConditions: string[];
+  executionProfile: ExecutionProfile;
+  dependencies: Array<{ name: string; version: string; hash: ContentHash }>;
+  successEvidence: string[];
+  transferEvidence: string[];
+  regressionEvidence: string[];
+}
+```
+
+Skill dengan script/native dependency memakai `node-full`; `SKILL.md` deklaratif dapat memakai `declarative`.
+
+## 9. HarnessSpec dan Candidate
 
 ```ts
 interface HarnessSpec {
-  schemaVersion: string;
+  schemaVersion: SchemaVersion;
   id: string;
   version: string;
-  parentId?: string;
-  domain: Domain | "shared";
+  parentHash?: ContentHash;
+  contentHash: ContentHash;
+  domain: Domain;
 
-  promptPolicyRef: string;
-  toolPolicyRef: string;
-  workflowPolicyRef: string;
-  retrievalPolicyRef: string;
-  skillVersions: Record<string, string>;
-  memorySnapshotHash: string;
-  runtimeParametersRef: string;
-  codeModules?: Record<string, string>; // content hashes, non-protected only
+  promptSections: Record<string, PromptSection>;
+  toolPolicy: ToolPolicy;
+  workflow: DeclarativeWorkflow;
+  contextPolicy: ContextPolicy;
+  skillRefs: VersionedRef[];
+  memorySnapshot: VersionedRef;
+  runtimeParameters: RuntimeParameters;
+  executionPolicyRef: ProtectedRef;
+  codeModules: Array<{ path: string; hash: ContentHash; profile: ExecutionProfile }>;
 
-  contentHash: string;
+  protectedCoreHash: ContentHash;
+  createdAt: ISOTimestamp;
 }
 
 interface Candidate {
-  candidateId: string;
-  baseGenomeHash: string;
-  candidateGenomeHash: string;
-  domain: Domain | "shared";
-  mutation: {
-    kind: "prompt" | "tool-policy" | "workflow" | "context" | "parameters" | "memory" | "skill" | "code";
-    summary: string;
-    diffRef: string;
-    risk: Risk;
+  schemaVersion: SchemaVersion;
+  id: string;
+  domain: Domain;
+  parentGenomeHash: ContentHash;
+  candidateGenomeHash: ContentHash;
+  diffRef: ArtifactRef;
+  contentDiffHash: ContentHash;
+
+  objective: {
+    kind: "improvement" | "non-regression";
+    primaryMetric: string;
+    minimumEffect?: number;
+    nonInferiorityMargin?: number;
   };
-  proposer: { kind: string; version: string; sourceEventIds: string[] };
-  state: string; // divalidasi oleh deployment state machine
-  createdAt: ISODateTime;
+  mutation: MutationDescriptor;
+  executionProfile: ExecutionProfile;
+  evaluationBudget: EvaluationBudget;
+
+  state: CandidateState;
+  stateHistory: StateTransition[];
+  evaluationReportIds: string[];
+  gateDecisionIds: string[];
+  approvalIds: string[];
+  deploymentId?: string;
+  createdAt: ISOTimestamp;
 }
 ```
 
-Candidate tidak berisi field yang dapat mengganti gate/verifier/threshold. Satu mutation summary harus merujuk satu semantic change.
+`Candidate.state` wajib union `CandidateState`, bukan string bebas. Setiap transition divalidasi oleh protected state machine dan audit.
 
-## 8. EvaluationReport dan GateDecision
+## 10. EvaluationReport dan GateDecision
 
 ```ts
 interface EvaluationReport {
-  reportId: string;
+  schemaVersion: SchemaVersion;
+  id: string;
   candidateId: string;
+  parentGenomeHash: ContentHash;
+  candidateGenomeHash: ContentHash;
   split: Split;
-  baselineGenomeHash: string;
-  taskSetHash: string;
-  repetitions: number;
+
+  objective: Candidate["objective"];
+  independentFamilies: number;
+  repetitionsPerFamily: number;
+  taskFamilySetHash: ContentHash;
+  baselineEnvironmentHash: ContentHash;
+  candidateEnvironmentHash: ContentHash;
+  pairing: { method: string; matchedRunPairs: number; discordantPairs?: Record<string, number> };
+  statisticalMethods: string[];
+  multipleComparisons: { policy: string; metricFamilies: string[]; adjustedResultsRef?: ArtifactRef };
+
   baseline: ScoreVector;
   candidate: ScoreVector;
-  perDomain: Record<string, { baseline: ScoreVector; candidate: ScoreVector }>;
-  effects: Record<string, { absolute?: number; relative?: number; confidence: string }>;
-  outcome: "pass" | "regression" | "inconclusive";
-  artifactHash: string;
+  effects: Record<string, MetricInterval>;
+  perDomain: Record<string, ScoreVector>;
+
+  cost: { estimated: number; actual: number; budgetHash: ContentHash };
+  heldoutSpend: { evaluationNumber: number; budgetRemaining: number };
+  infrastructureFailures: string[];
+  protectedViolations: string[];
+
+  outcome: EvaluationOutcome;
+  evidenceRefs: string[];
+  createdAt: ISOTimestamp;
 }
 
 interface GateDecision {
-  decisionId: string;
+  schemaVersion: SchemaVersion;
+  id: string;
   candidateId: string;
-  reportIds: string[];
   decision: "promote" | "reject" | "inconclusive";
-  reasons: { code: string; message: string; evidenceIds: string[] }[];
+  nextState: "gate_approved" | "rejected" | "paused";
   policyVersion: string;
-  decidedAt: ISODateTime;
+  policyHash: ContentHash;
+  reasons: string[];
+  checks: GateCheck[];
+  evidenceRefs: string[];
+  createdAt: ISOTimestamp;
 }
 ```
 
-Gate bersifat deterministic atas report dan protected policy. Model tidak menghasilkan `GateDecision` secara langsung.
+`EvaluationReport.outcome="improvement"` tidak otomatis menjadi gate promote. Gate memeriksa semua constraints dan readiness. `promote` hanya berarti `gate_approved`; deployment/approval menentukan transisi berikutnya.
 
-## 9. Audit dan training export
+## 11. Audit dan training export
 
-Audit event minimal memuat actor, action, object/version, previous/new state, reason, evidence/report hashes, timestamp, dan previous audit hash. Export record minimal memuat source run/event IDs, prompt/actions/outcome yang disanitasi, preference relation bila ada, genome/model/verifier versions, privacy/license labels, dan dedup hash.
+```ts
+interface AuditRecord {
+  schemaVersion: SchemaVersion;
+  id: string;
+  actor: string;
+  action: string;
+  objectType: string;
+  objectId: string;
+  previousHash?: ContentHash;
+  newHash?: ContentHash;
+  reason: string;
+  evidenceRefs: string[];
+  previousRecordHash?: ContentHash;
+  createdAt: ISOTimestamp;
+}
 
-## 10. Global invariants
+interface TrainingExportRecord {
+  schemaVersion: SchemaVersion;
+  id: string;
+  kind: "sft" | "preference" | "rl-outcome";
+  messages: Array<{
+    role: "system" | "user" | "assistant" | "tool";
+    content: string;
+    artifactRefs?: ArtifactRef[];
+  }>;
+  actions: Array<{ tool: string; arguments: unknown; observationRef: ArtifactRef }>;
+  outcomeRef?: string;
+  evidenceRefs: string[];
+  preference?: { chosenRef: string; rejectedRef: string; reason: string };
 
-- Tidak ada outcome tanpa `runId`, verifier version, dan evidence atau alasan `unverified`.
-- Tidak ada active memory tanpa provenance dan sanitization record.
-- Tidak ada candidate aktif tanpa gate decision dan deployment audit.
-- Semua scores menyatakan denominator dan sample size.
-- Missing metric tidak dinormalisasi menjadi nol atau pass secara diam-diam.
-- Setiap schema migration memiliki version, compatibility note, dan rollback behavior.
+  taskVersion?: string;
+  verifierVersion?: string;
+  model: ModelIdentity;
+  piVersion: string;
+  genomeHash: ContentHash;
+  memorySnapshotHash: ContentHash;
+  executionPolicyHash: ContentHash;
+
+  sourceRunIds: string[];
+  sourceRevisionHashes: ContentHash[];
+  privacy: PrivacyLabel;
+  licenseLabel: string;
+  usageBasis: string;
+  decontamination: { method: string; reportRef: ArtifactRef };
+  dedupHash: ContentHash;
+  revocation: { sourceIds: string[]; status: "active" | "revoked"; revokedAt?: ISOTimestamp };
+}
+```
+
+Export tidak memasukkan hidden chain-of-thought. `messages` hanya berisi prompt/output/ringkasan yang diizinkan; actions/observations dan verifier evidence disimpan eksplisit. Private holdout/golden, sensitive raw data, dan unverifiable judge outcomes tidak diekspor secara default.
+
+## 12. Global invariants
+
+1. Semua content-addressed artifact immutable dan memiliki schema version.
+2. Satu kandidat memiliki parent, satu semantic mutation, exact diff/content hashes, evaluation reports, dan state history.
+3. Candidate/proposer tidak dapat menulis protected core, private splits, approvals, gate config, atau audit.
+4. `unverified`, self-report, implicit signal, atau judge umum saja tidak cukup untuk global/code auto-promotion.
+5. Repeated runs tidak dihitung sebagai independent families; denominators eksplisit.
+6. Missing data/interval terlalu lebar/heldout budget habis menghasilkan `inconclusive`, bukan pass/promosi.
+7. Safety/protected/capability violation adalah hard failure.
+8. Expected abstention dibedakan dari capability abstention; answer coverage dan evaluated family coverage terpisah.
+9. Sandbox-enabled gagal berarti fail closed; sandbox-disabled code memerlukan exact-hash human approvals.
+10. Kode kandidat/active tidak di-import ke proses Pi; rollback independen dari kandidat.
+11. Memory/status/trust memakai typed unions dan provenance; tidak ada self-graded confidence sebagai bukti.
+12. Setiap source revocation menjalar ke derived memory dan training exports.

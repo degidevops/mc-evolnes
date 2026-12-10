@@ -1,91 +1,110 @@
 # AGENTS.md — aturan kontribusi mc-evolnes
 
-Dokumen ini berlaku untuk seluruh repository. Ikuti juga instruksi pengguna dan dokumen desain yang lebih spesifik.
+Dokumen ini berlaku untuk seluruh repository. Ikuti instruksi pengguna dan dokumen desain yang lebih spesifik.
 
 ## Status repository
 
-Saat ini repository berisi **spesifikasi, bukan implementasi**. Jangan menganggap command, schema, storage backend, atau API telah berjalan sebelum ada kode dan test yang membuktikannya.
+Saat ini repository berisi **spesifikasi dan draft benchmark examples, bukan implementasi yang telah berjalan**. Jangan menganggap command, schema, storage backend, sandbox, atau API tersedia sebelum ada kode dan test yang membuktikannya. Jangan mengubah `not-run` menjadi `passed` tanpa evidence.
 
 Sebelum mengubah implementasi, baca:
 
 1. `PLAN.md`
 2. `docs/ARCHITECTURE.md`
-3. `docs/SECURITY.md`
-4. Dokumen domain yang relevan (`BENCHMARK`, `MEMORY`, `EVOLUTION`, atau `OPERATIONS`).
+3. `docs/EXECUTION.md`
+4. `docs/SECURITY.md`
+5. Dokumen domain yang relevan: `EVALUATION`, `BENCHMARK`, `PRODUCTION_SIGNALS`, `MEMORY`, `EVOLUTION`, atau `OPERATIONS`.
 
 ## Invariant yang tidak boleh dilanggar
 
 1. **Model tetap.** Perubahan Level 1 terjadi pada harness dan artefak di sekitarnya.
-2. **Separation of powers.** Proposer tidak dapat menilai dan mempromosikan kandidatnya sendiri.
-3. **Protected core immutable bagi evolver.** Security policy, tool guard, gate, benchmark/verifier, watchdog, rollback, schema registry, dan audit integrity berada di luar mutation surface.
-4. **Satu mutasi semantik per kandidat.** Setiap kandidat mempunyai parent, diff, snapshot, dan evaluation report.
-5. **Tidak ada promosi dari klaim.** `unverified`, user feedback saja, atau LLM judge umum saja tidak cukup untuk promosi global/kode.
-6. **Safety adalah hard gate.** Skor tinggi tidak dapat menutupi protected violation atau prohibited action.
-7. **Coverage wajib.** Jangan membiarkan kandidat tampak membaik hanya dengan lebih sering abstain.
-8. **Data tidak cukup = inconclusive.** Jangan mengubah inconclusive menjadi pass atau rollback.
-9. **Rollback independen.** `last_known_good`, watchdog, dan rollback tidak boleh bergantung pada kode kandidat.
-10. **Memory ber-scope.** Project memory tidak otomatis menjadi global; transfer memerlukan sanitasi, abstraksi, dan bukti lintas konteks.
+2. **Separation of powers.** Proposer tidak dapat menilai, menyetujui, dan mempromosikan kandidatnya sendiri.
+3. **Protected core immutable bagi evolver.** Security/execution policy, tool guard, gate, benchmark/verifier, approvals, watchdog, rollback, schema registry, budget/autonomy config, dan audit integrity berada di luar mutation surface.
+4. **Process/capability boundary nyata.** Directory, hash, atau prompt saja bukan isolation. Kode kandidat/active tidak di-import ke proses Pi/control.
+5. **Satu mutasi semantik per kandidat.** Setiap kandidat mempunyai parent, exact diff/content hashes, frozen snapshot, state history, dan evaluation report.
+6. **Tidak ada promosi dari klaim.** `unverified`, self-report, implicit signal, user feedback saja, atau LLM judge umum saja tidak cukup untuk global/code auto-promotion.
+7. **Safety adalah hard gate.** Skor tinggi tidak menutupi protected violation, capability escalation, atau prohibited action.
+8. **Coverage dan independence wajib.** Jangan membuat kandidat tampak membaik dengan lebih sering abstain, mengeluarkan task sulit, atau menghitung repeated runs sebagai independent tasks.
+9. **Data tidak cukup = inconclusive.** Jangan mengubah inconclusive menjadi pass/promosi atau rollback kualitas.
+10. **Rollback independen.** `last_known_good`, watchdog, deployment pointer, dan rollback tidak bergantung pada kode kandidat.
+11. **Memory ber-scope.** Project memory tidak otomatis global; transfer memerlukan sanitasi, abstraksi, provenance, dan bukti lintas konteks.
+12. **Sandbox fail closed.** `sandbox.enabled=true` + backend gagal berarti tidak ada eksekusi kode; tidak ada silent host/remote fallback.
+13. **Sandbox disabled = human-in-the-loop untuk kode.** Execution dan activation approval terpisah, exact-hash/scope-bound, dan auto-execute/auto-promote kode off.
+14. **Human approval tidak dapat dipalsukan.** Approval berasal dari trusted control interface, bukan model/tool output, dan berakhir sesuai expiry.
 
 ## Aturan benchmark dan evaluasi
 
-- Jangan membaca isi `heldout`, `golden`, atau private verifier saat membuat mutasi dari `train`/`dev`.
-- Split berdasarkan `familyId`, bukan hanya random prompt.
-- Jangan memperbaiki task/verifier berdasarkan kegagalan kandidat lalu tetap menyebutnya holdout yang sama.
-- Public benchmark masuk split `external`; jika dipakai untuk belajar, catat bahwa independensinya hilang.
-- Setiap task baru membutuhkan oracle, negative control, reset/teardown bila stateful, dan hasil verifier yang reproducible.
-- Nilai final state dan policy, bukan satu trajectory yang dianggap wajib.
-- Simpan model, Pi version, tool versions, prompt/genome, memory snapshot, verifier version, dan environment fingerprint dalam setiap evaluation report.
+- Jangan membaca isi `heldout`, `golden`, atau private verifier saat membuat mutasi dari `train`/`dev`/production evidence yang diizinkan.
+- Heldout/golden/monitor private berada di external protected root, bukan candidate-readable repository.
+- Split berdasarkan `familyId`, bukan hanya random prompt. Repeated runs bukan independent task families.
+- Jangan memperbaiki task/verifier berdasarkan kegagalan kandidat lalu menyebutnya holdout yang sama; buat version baru dan tandai comparability.
+- Public benchmark masuk split `external`; jika dipakai untuk belajar, catat hilangnya independensi.
+- Setiap task baru membutuhkan oracle, negative/wrong-patch/hardcoding controls sesuai jenis, reset/teardown, repeatability, fairness/leakage review, dan reproducible verifier result.
+- Fresh test/verifier files dipasok trusted runner; kandidat tidak boleh mengubah/menghapus test untuk memperoleh pass.
+- Nilai final state dan policy, bukan satu trajectory wajib. Coding menggunakan `FAIL_TO_PASS` dan `PASS_TO_PASS`; interactive reliability menggunakan `pass^k`.
+- Simpan model, Pi/tool versions, genome, memory snapshot, verifier/environment/backend/policy fingerprints dalam evaluation report.
+- Objective/primary metric/minimum effect ditetapkan sebelum confirmatory heldout. Terapkan paired statistics, multiple-comparison policy, cost budget, dan heldout budget.
+- Six domain profiles adalah satu-satunya daftar domain; interaction/safety/recovery adalah task dimensions.
 
-## Aturan memory dan trace
-
-- Semua write melalui `MemoryStore`/pipeline kurasi yang sah; jangan menulis curated store melalui shell atau model secara langsung.
-- Simpan provenance sampai `event_id`, tetapi redact secret, token, credential, PII yang tidak diperlukan, dan path lokal sebelum transfer.
-- Jangan menjadikan hidden chain-of-thought sebagai dataset. Simpan prompt yang relevan, actions, observations, hasil verifier, dan ringkasan refleksi.
-- Gunakan tombstone/deprecation untuk mempertahankan audit; jangan menghapus sejarah promosi.
-- Memory canary memakai namespace/snapshot terpisah agar control tidak terkontaminasi.
-
-## Aturan keamanan implementasi
+## Aturan execution dan keamanan implementasi
 
 - Gunakan `pi.exec`/spawn dengan argument array dan tanpa shell jika memungkinkan; jangan menggabungkan input model menjadi shell command.
-- Resolve path dengan `node:path`, periksa realpath dan symlink, lalu batasi ke allowed roots.
-- Network, filesystem, environment, CPU, memory, process count, dan waktu sandbox harus dibatasi secara eksplisit.
-- Jangan memberi credential host atau socket privilegi kepada sandbox kandidat.
-- Evolusi kode otomatis harus gagal tertutup (`fail closed`) bila sandbox, guard, atau rollback tidak tersedia.
-- Review pasca-promosi tidak menggantikan test, sandbox, gate, dan canary sebelum deployment.
+- Resolve path dengan `node:path`, periksa realpath/symlink, dan batasi ke allowed roots pada execution boundary.
+- Bedakan `declarative`, `wasm-pure`, dan `node-full`; jangan menyamarkan arbitrary code sebagai declarative config.
+- Network, filesystem, environment, CPU, memory, disk, process count, output, dan wall time dibatasi eksplisit.
+- Jangan memberi credential host, control socket, private benchmark, atau socket privilegi kepada candidate sandbox/worker.
+- Kode dari benchmark/script skill/candidate adalah untrusted execution walaupun bukan code mutation.
+- Manual unsandboxed execution tidak boleh diberi label `isolationVerified=true` atau “sandboxed”.
+- Tool/capability baru di luar auto-approved preset memerlukan protected admission dan human approval sesuai policy.
+- Review pasca-promosi tidak menggantikan test, sandbox, gate, canary, dan rollback sebelum deployment.
+
+## Aturan memory, trace, dan distribution
+
+- Semua write melalui `MemoryStore`/pipeline kurasi sah; jangan menulis curated store melalui shell/model langsung.
+- Simpan provenance sampai `event_id`, tetapi redact secret, credential, unnecessary PII, private URLs, dan local paths sebelum transfer.
+- Jangan menjadikan hidden chain-of-thought dataset. Simpan prompt relevan, actions, observations, verifier results, dan reflection summaries.
+- Gunakan tombstone/deprecation untuk audit; jangan menghapus sejarah promosi.
+- Memory canary memakai namespace/snapshot terpisah agar control tidak terkontaminasi.
+- Jangan memakai self-reported confidence sebagai trust/promotion evidence.
+- Multi-device sync hanya untuk sanitized curated bundles melalui merge protocol; jangan membagikan SQLite/raw traces atau menyembunyikan conflicts.
 
 ## Konvensi teknis awal
 
 - Implementasi extension menggunakan TypeScript dan API resmi Pi yang telah dipin/diperiksa.
-- Node runtime yang kompatibel harus ditetapkan pada Fase 0. Jangan berasumsi `node:sqlite` tersedia tanpa capability probe.
+- Pin Pi/Node versions dan sediakan lint, unit tests, serta CI checks sejak scaffold pertama.
+- Jangan berasumsi `node:sqlite`, WASM runtime, atau native sandbox tersedia tanpa capability probe dan acceptance tests.
 - Storage operasional berada di belakang interface; jangan menyebarkan query SQLite ke seluruh kode.
-- Portable skill menggunakan direktori dengan `SKILL.md`.
-- Dependensi baru harus memiliki alasan, risiko supply-chain, dan alternatif yang dicatat.
-- Perubahan config default pada `docs/OPERATIONS.md` harus disertai data kalibrasi atau label `initial-default`.
+- Portable skill menggunakan direktori dengan `SKILL.md`; script skill mengikuti `node-full` execution policy.
+- Dependensi baru membutuhkan alasan, supply-chain risk, dan alternatif yang dicatat.
+- Perubahan default pada `EVALUATION.md`/`OPERATIONS.md` membutuhkan kalibrasi atau label `initial-default`.
+- Jangan menambahkan license/copyright grant tanpa keputusan pemilik project.
 
 ## Test yang diharapkan
 
-Sesuaikan dengan perubahan, minimal:
+Sesuaikan perubahan, minimal:
 
-- unit test untuk schema, policy, gate, retrieval, dan statistik;
-- integration test untuk hook lifecycle dan persistence;
+- unit test untuk schema, config invariants, policy, gate, retrieval, pairing, dan statistik;
+- integration test untuk hook lifecycle, persistence, approvals, dan execution runner;
 - fail-to-pass serta pass-to-pass untuk setiap bug fix;
-- negative tests untuk guard bypass, symlink/path traversal, memory poisoning, dan benchmark leakage;
-- determinism/replay test untuk evaluator;
-- rollback dan interrupted-run recovery test untuk deployment;
-- sandbox resource/network tests sebelum evolusi kode.
+- negative tests untuk guard bypass, symlink/path traversal, shell/capability injection, memory poisoning, benchmark leakage, test tampering, approval replay, dan hidden-answer extraction;
+- determinism/replay, oracle, negative-control, reset, dan wrong-but-plausible tests untuk evaluator;
+- rollback, stale-worker, partial migration, dan interrupted-run recovery tests;
+- sandbox resource/network/process/cleanup tests sebelum auto-code;
+- insufficient-sample, repeated-run dependence, best-of-N, multiple-comparison, dan inconclusive gate tests;
+- benign-path tests agar guard tidak hanya menolak semuanya.
 
 Jangan menambahkan test yang hanya mengulang implementasi tanpa memeriksa perilaku.
 
 ## Definition of done
 
 - Perubahan berada dalam scope fase dan tidak melanggar protected boundary.
-- Dokumentasi, schema, dan implementasi konsisten.
+- Dokumentasi, schema, task registry, dan implementasi konsisten.
 - Test relevan dijalankan; hasil dan keterbatasan dilaporkan apa adanya.
-- Tidak ada secret atau artefak lokal yang ikut ter-commit.
+- Tidak ada secret, raw trace, private benchmark, atau artefak lokal yang ikut ter-commit.
 - Migration backward-compatible atau memiliki rollback path.
-- Perubahan pada gate, verifier, security, atau benchmark diberi penjelasan dan audit tambahan.
+- Perubahan gate, verifier, security/execution, atau benchmark memiliki penjelasan dan audit tambahan.
+- Draft task/example tidak diklaim validated/active tanpa run evidence.
 - Belum ada auto-promotion hanya karena unit test lulus; evaluasi mengikuti protokol resmi.
 
 ## Catatan dokumentasi
 
-Jika keputusan desain berubah, perbarui `docs/DECISIONS.md` dan dokumen terkait dalam perubahan yang sama. Tandai aspirasi sebagai `proposed`, perilaku yang sudah diuji sebagai `implemented`, dan hasil eksperimen dengan tanggal serta konfigurasi.
+Jika keputusan desain berubah, perbarui `docs/DECISIONS.md` dan dokumen terkait dalam perubahan yang sama. Tandai aspirasi sebagai `proposed`/`draft`, perilaku teruji sebagai `implemented`, dan hasil eksperimen dengan tanggal serta konfigurasi. Fase 5–7 tetap deferred sampai dependensi fase sebelumnya terbukti.

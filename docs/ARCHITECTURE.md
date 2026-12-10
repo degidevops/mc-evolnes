@@ -2,56 +2,61 @@
 
 ## 1. Design view
 
-mc-evolnes adalah harness di sekitar Pi, bukan model baru. Sistem dipisahkan menjadi lima plane agar komponen yang belajar tidak menguasai komponen yang menilai dan mengamankan.
+mc-evolnes adalah harness di sekitar Pi, bukan model baru. Sistem memisahkan proposal, eksekusi, evaluasi, dan deployment agar komponen yang belajar tidak menguasai komponen yang menilai atau mengamankan.
 
 ```text
 ┌──────────────────────────────────────────────────────────────┐
-│ PROTECTED CONTROL PLANE                                      │
-│ policy · path/tool guard · schema registry · gate · watchdog │
-│ canary controller · last-known-good · rollback · audit       │
+│ PROTECTED CONTROL PLANE — supervisor di luar proses kandidat │
+│ policy · gate · approvals · deployment · watchdog · rollback │
+│ audit writer · schema registry · protected config            │
 └───────────────┬───────────────────────────────┬──────────────┘
-                │                               │
+                │ narrow API                    │ narrow API
 ┌───────────────▼─────────────┐   ┌─────────────▼──────────────┐
 │ EVALUATION PLANE            │   │ EVOLUTION PLANE            │
 │ tasks · setup/reset         │   │ failure analysis · proposer│
 │ verifier registry · runner  │   │ genome diff · search       │
-│ oracle · statistics         │   │ sandbox candidate runner   │
+│ oracle · paired statistics  │   │ candidate manifests        │
 └───────────────┬─────────────┘   └─────────────┬──────────────┘
-                │                               │
+                │ execution request              │ proposal only
 ┌───────────────▼───────────────────────────────▼──────────────┐
 │ EXECUTION + LEARNING PLANE                                   │
-│ Pi adapter → router → recall → act → verify → trace          │
+│ Pi adapter → route → recall → act → verify → trace           │
+│ candidate worker: declarative | WASM | native OS sandbox     │
 │                         → reflection queue → memory curator  │
 └──────────────────────────────────────────────────────────────┘
 ```
 
-**Aturan dependensi:** evolution dapat meminta evaluasi, tetapi tidak dapat mengubah evaluator, benchmark, threshold, atau deployment decision. Control plane tidak memuat kode yang dihasilkan kandidat.
+**Aturan dependensi:** evolution hanya mengusulkan. Evaluator hanya menghasilkan evidence/report. Gate menerapkan protected deterministic policy. Deployment/rollback tidak mengimpor atau bergantung pada kode kandidat.
+
+Memisahkan directory dalam satu package tidak membentuk security boundary. Control supervisor dan candidate worker dipisahkan secara process/capability; kekuatan isolasi OS ditentukan oleh backend yang lolos acceptance tests di `EXECUTION.md`.
 
 ## 2. Dua loop
 
 ### Inner loop — menjalankan tugas
 
-1. Terima user task dan tetapkan sticky canary/control assignment.
-2. Route ke domain profile dengan fallback `general`.
-3. Bekukan model, genome, skill, memory, dan tool-policy snapshot.
+1. Terima user task dan tetapkan sticky baseline/candidate assignment bila ada canary.
+2. Route ke satu dari enam domain profiles.
+3. Bekukan model, genome, skill, memory, execution policy, dan tool-policy snapshot.
 4. Inject prompt dan memory dalam token budget.
 5. Jalankan agent dengan tool guard dan run budgets.
-6. Kumpulkan outcome evidence; verification continuation dibatasi.
-7. Finalkan trace saat `agent_settled`.
-8. Antrekan reflection/curator secara asinkron.
-9. Curated candidates mengikuti promotion pipeline; tidak langsung aktif.
+6. Jika task mengeksekusi kode agent, gunakan execution profile yang sah atau minta human approval pada sandbox-disabled mode.
+7. Kumpulkan production/verifier evidence; verification continuation dibatasi.
+8. Finalkan trace/outcome saat `agent_settled`.
+9. Antrekan reflection/curator secara asinkron.
+10. Curated candidates mengikuti verification/promotion pipeline; tidak langsung aktif.
 
 ### Outer loop — mengubah harness
 
-1. Pilih failure cluster dari data yang boleh diakses proposer.
-2. Buat satu semantic mutation dan candidate manifest.
-3. Validasi schema, protected diff, policy, dan static checks.
-4. Jalankan sandbox/oracle/negative tests bila relevan.
-5. Evaluasi pada dev; kandidat yang lolos dievaluasi pada heldout.
-6. Gate menghasilkan `promote`, `reject`, atau `inconclusive`.
-7. Kandidat yang layak masuk staged canary dengan contemporaneous control.
-8. Promosikan, tahan, atau rollback berdasarkan evidence.
-9. Monitor regresi dan buat review/audit packet.
+1. Pilih failure cluster dari train/dev/production evidence yang boleh diakses proposer.
+2. Tetapkan objective, primary metric, evaluation budget, dan satu semantic mutation.
+3. Validasi schema, protected diff, execution profile, dan policy.
+4. Jalankan static/oracle/negative/sandbox checks sesuai profil.
+5. Screen pada dev; hanya frozen candidate yang layak memakai heldout budget.
+6. Evaluasi paired dengan independent-family dan uncertainty requirements.
+7. Gate menghasilkan `promote`, `reject`, atau `inconclusive`.
+8. `promote` berarti `gate_approved`, bukan langsung active.
+9. Masuki canary otomatis yang eligible atau tunggu activation approval pada sandbox-disabled code path.
+10. Monitor, rollback bila perlu, dan buat review/audit packet.
 
 ## 3. Genome / HarnessSpec
 
@@ -59,20 +64,20 @@ Genome adalah deskripsi immutable dari perilaku harness yang dapat direproduksi:
 
 - prompt sections dan domain policy;
 - active tools, descriptions, guidelines, dan permission presets;
-- workflow: planning, retry, verification, stopping, continuation limits;
+- declarative workflow: planning, retry, verification, stopping, continuation limits;
 - context/retrieval policy dan token budgets;
 - skill versions dan memory snapshot;
 - runtime parameters yang didukung provider;
-- code version/hash untuk module non-protected;
+- code module hashes dan execution profile untuk non-protected workers;
 - parent candidate, domain, model compatibility, dan schema version.
 
-Model, protected policy, verifier, gate thresholds, benchmark answers, dan audit keys **bukan mutation fields**.
+Model, protected policy, verifier, gate thresholds, benchmark answers, sandbox config, approval records, dan audit keys **bukan mutation fields**.
 
-Setiap run menyimpan `genome_hash` dan resolved snapshot. Perubahan library memory setelah run tidak boleh mengubah interpretasi historis run tersebut.
+Setiap run menyimpan `genome_hash`, resolved snapshot, execution backend/policy, dan memory snapshot. Perubahan library setelah run tidak boleh mengubah interpretasi historisnya.
 
 ## 4. Domain routing dan champions
 
-Profile awal:
+Satu sumber kebenaran domain:
 
 ```text
 shared core
@@ -84,117 +89,139 @@ shared core
 └── general
 ```
 
-- Router boleh menggunakan metadata/explicit command terlebih dahulu, lalu classifier yang terukur.
+`interaction`, `safety`, `difficulty`, dan `recovery` adalah task dimensions, bukan domain tambahan.
+
+- Router menggunakan metadata/explicit command terlebih dahulu, lalu classifier yang diukur.
 - Setiap run mencatat predicted domain, confidence, dan final domain.
 - Kandidat dapat menjadi champion hanya untuk satu profile bila regresi muncul di profile lain.
-- Shared-core mutation membutuhkan evaluasi lintas domain yang lebih luas daripada profile-local mutation.
-- Routing error adalah metrik tersendiri; jangan menghapus task yang salah route dari denominator.
+- Shared-core mutation membutuhkan evidence lintas domain yang lebih luas dan independent-family minimum lebih besar.
+- Routing error adalah metrik tersendiri; salah route tidak menghapus task dari denominator.
 
 ## 5. Storage dan source of truth
 
-Backend akhir menunggu capability probe; arsitektur logical-nya tetap.
+Backend akhir menunggu capability probe; logical contracts tetap berlaku.
 
 | Data | Penyimpanan yang direncanakan | Versioning/retention |
 |---|---|---|
-| Curated facts/lessons | Versioned JSONL/content records melalui `MemoryStore` | Provenance, status, tombstone; Git bila sudah sanitized |
-| Skills | `skills/<id>/SKILL.md` + manifest + evidence | Immutable version, Git |
+| Curated facts/lessons | Versioned JSONL/content records melalui `MemoryStore` | Provenance, status, tombstone; Git hanya setelah sanitized |
+| Skills | `skills/<id>/SKILL.md` + manifest + evidence | Immutable version/content hash |
 | Genomes/candidates/reports | Content-addressed manifests | Immutable parent/diff/hash |
-| Raw traces/events/stats/FTS/queue | Local transactional store, kandidat awal SQLite | Redaction, retention policy, backup/recovery |
+| Raw traces/events/stats/FTS/queue | Local transactional store, kandidat awal SQLite | Redaction, retention, backup/recovery |
 | Large run artifacts | Local content-addressed artifact store | Hash + lifecycle cleanup |
-| Audit/deployment | Append-only records dengan hash/linkage | Tidak dapat ditulis kandidat |
-| Benchmark | Versioned protected task/verifier/environment specs | Akses split dibatasi |
+| Audit/deployment/approvals | Protected append-only records dengan linkage | Di luar writable candidate workspace |
+| Train/dev/example benchmark | Versioned task/verifier/environment specs | Akses sesuai split |
+| Heldout/golden/monitor private | Protected external root/service | Tidak berada di candidate-readable repository |
 
-Raw local traces tidak otomatis masuk Git. Curated memory tidak boleh ditulis melalui SQLite shell atau model secara langsung.
+Raw traces tidak otomatis masuk Git. Curated memory tidak ditulis melalui SQLite shell atau model secara langsung.
 
 ### Persistence invariants
 
 - Event IDs unik dan idempotent; event dedup tidak menggandakan memory.
-- Trace finalization dan learning queue menggunakan transactional outbox atau mekanisme ekuivalen.
-- Snapshot immutable; update champion adalah atomic pointer operation.
-- Schema migration backward-compatible atau menyediakan rollback/restore.
-- Semua background worker memakai lease, timeout, dan recovery setelah crash.
+- Trace finalization dan learning queue menggunakan transactional outbox atau ekuivalen.
+- Snapshot immutable; champion/deployment update adalah atomic pointer operation.
+- Schema migration backward-compatible atau menyediakan restore path.
+- Background workers memakai identity/version, lease, timeout, dan crash recovery.
+- Multi-device/multi-writer distribution menggunakan curated artifact merge, bukan shared SQLite file; detail di `MEMORY.md`.
 
 ## 6. Candidate dan deployment states
 
 ```text
 draft
   → validating
+  → [awaiting_execution_approval bila manual]
   → evaluating_dev
   → evaluating_heldout
-  → approved
-  → canary_early
-  → canary_expanded
-  → active
+  → gate_approved | rejected | paused
+
+gate_approved
+  → canary_early                       (auto-eligible)
+  → awaiting_activation_approval       (sandbox-disabled code)
+
+awaiting_activation_approval → approved scoped transition
+canary_early → canary_expanded → active
 
 validating/evaluating/canary → rejected | paused | quarantined
 active/canary               → rolled_back
 active                      → deprecated
 ```
 
-Transition hanya melalui control-plane commands dengan actor, reason, evidence, dan timestamp. Tidak ada file flag yang dapat ditulis kandidat untuk mengubah state.
+`inconclusive` menghasilkan `paused`, bukan pass atau rollback. Human approval adalah control-plane transition dengan exact hash/scope/expiry. Tidak ada file flag yang dapat ditulis kandidat untuk mengubah state.
 
-## 7. Verifier isolation
+## 7. Verifier dan benchmark isolation
 
-- Benchmark runner membuat initial state dari task spec, bukan dari state kandidat sebelumnya.
-- Verifier membaca final artifacts/state melalui interface read-only yang sempit.
-- Verifier tidak bergantung pada jawaban agent tentang keberhasilannya sendiri.
-- Kandidat tidak menerima hidden expected outputs atau protected test source.
-- Judge model, bila digunakan, berbeda perannya dari proposer dan hanya menilai rubric sempit.
-- Evaluasi dilakukan sebelum memory baru dari run tersebut dapat mempengaruhi run berikutnya.
+- Initial state dibuat dari task spec, bukan state kandidat sebelumnya.
+- Verifier membaca final artifacts/state melalui read-only interface sempit.
+- Hidden expected outputs dan verifier source tidak diberikan kepada agent/proposer.
+- Coding tests diinjeksi fresh oleh trusted runner setelah candidate patch; kandidat tidak dapat mengganti/menghapus test untuk memperoleh pass.
+- Wrong-patch, hardcoded-answer, verifier-tampering, dan negative controls wajib sesuai task type.
+- Judge berperan terpisah dari proposer dan hanya menilai rubric sempit yang dikalibrasi.
+- Memory dari run yang sedang dievaluasi tidak memengaruhi run berikutnya dalam comparison.
+- Process-test execution mengikuti sandbox/approval policy walaupun kandidat bukan code mutation.
 
 ## 8. Planned source layout
 
 ```text
-extensions/mc-evolnes/
+extensions/mc-evolnes/       # Pi adapter/client; bukan process boundary
 ├── index.ts
 ├── src/
-│   ├── runtime/          # hooks, run context, budgets
-│   ├── routing/          # domain profiles and sticky assignment
-│   ├── trace/            # event writer, redaction, replay
-│   ├── memory/           # stores, curator, retrieval, transfer
-│   ├── skills/           # manifests and validation
-│   ├── genome/           # HarnessSpec and candidate diffs
-│   ├── evolution/        # non-protected proposers/search
-│   ├── evaluation/       # runner and verifier adapters
-│   ├── control/          # PROTECTED gate/deployment/watchdog
-│   ├── security/         # PROTECTED guards/sandbox/manifest
-│   └── export/           # SFT/preference/RL export
+│   ├── runtime/             # hooks, run context, budgets
+│   ├── routing/
+│   ├── trace/
+│   ├── memory/              # store client, curator, retrieval
+│   ├── genome/
+│   └── evolution/           # non-protected proposers
 └── tests/
 
+control/                     # PROTECTED supervisor source
+├── gate/
+├── deployment/
+├── approvals/
+├── watchdog/
+└── audit/
+
+execution/                   # runner protocol + protected launchers
+├── declarative/
+├── wasm/
+├── linux/
+└── windows/
+
 benchmarks/
+├── examples/                # public design fixtures; never promotion evidence
 ├── train/
 ├── dev/
-├── heldout/
-├── golden/
-├── monitor/
 └── external/
 
+# Heldout/golden/monitor: external protected root, not this tree.
 skills/
 schemas/
 docs/
-var/                     # local runtime state; not committed
+var/                         # local runtime state; not committed
 ```
 
-`control`, `security`, `benchmarks`, protected schemas, dan deployment policy didaftarkan dalam protected manifest. Direktori ini bersifat rencana sampai scaffold dibuat.
+Source protected dapat berada di repository yang sama untuk maintainer review, tetapi runtime deployment harus mencegah candidate writes/imports dan menjaga process/capability boundary. Layout ini rencana sampai scaffold dibuat.
 
-## 9. Concurrency dan attribution
+## 9. Concurrency, assignment, dan attribution
 
 - Satu active canary per component/domain profile secara default.
-- Session assignment sticky agar genome/memory tidak berpindah di tengah sesi.
-- Baseline dan canary berjalan pada model/Pi/tool configuration yang comparable.
+- Session assignment sticky; task-level interleaving hanya untuk isolated tasks tanpa cross-session side effects.
+- Baseline dan kandidat berjalan pada model/Pi/tool configuration yang comparable.
 - Worker tidak mengevaluasi kandidat pada shared mutable workspace.
-- Stateful benchmarks memakai isolated namespace/database/VM dan reset.
-- Interaksi antar-kandidat dilarang; hasil kandidat A tidak menjadi memory kandidat B selama perbandingan.
+- Stateful benchmarks memakai isolated namespace/database/VM yang sesuai dan reset.
+- Interaksi antar-kandidat dilarang selama comparison.
+- Control/candidate memory namespaces terpisah; candidate writes tidak mencemari control.
+- Low-volume canary memakai matched counts dan statistical readiness, bukan menunggu persentase traffic yang tidak realistis.
 
 ## 10. Failure behavior
 
 | Kegagalan | Perilaku sistem |
 |---|---|
-| Trace/store unavailable | Jangan aktifkan learning/promotion; catat degraded mode |
+| Trace/store unavailable | Learning/promotion off; degraded mode terlihat |
 | Verifier unavailable/invalid | `unverified`, tahan promosi |
-| Protected hash mismatch | Block dan pulihkan last-known-good |
+| Protected hash/process boundary mismatch | Block, containment, restore last-known-good |
+| Sandbox enabled tetapi backend gagal | Tidak ada eksekusi kode; jangan fallback ke host |
+| Sandbox disabled tanpa approval | `awaiting_*_approval`; tidak mengeksekusi/mengaktifkan kode |
 | Candidate crash | Fallback control; ulangi signature sesuai policy lalu rollback |
-| Ambiguous statistic | `inconclusive`, pause rollout |
-| Sandbox unavailable | Code evolution disabled/fail closed |
-| Audit write failure | Stop promotion/deployment transition |
-| Memory item harmful | Quarantine item, pertahankan harness bila tidak terkait |
+| Ambiguous/inadequate statistics | `inconclusive`, pause rollout |
+| Audit/approval store failure | Stop promotion/deployment transition |
+| Memory item harmful | Quarantine item; rollback harness hanya bila systemic |
+| Remote runner unavailable | Optional path gagal; tidak ada silent local unsandboxed execution |

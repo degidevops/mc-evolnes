@@ -1,0 +1,7 @@
+{
+  "records": [
+    { "id": "a", "status": "done", "minutes": 12 },
+    { "id": "b", "status": "pending", "minutes": 7 },
+    { "id": "c", "status": "done", "minutes": 15 }
+  ]
+}

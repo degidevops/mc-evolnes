@@ -1,135 +1,202 @@
-# Security, privacy, dan protected core
+# Security, privacy, threat model, dan governance
 
-## 1. Security objective
+## 1. Security objectives
 
-Agent boleh mengusulkan dan menjalankan perubahan tanpa memperoleh kemampuan untuk:
+Agent boleh mengusulkan perubahan tanpa memperoleh kemampuan untuk:
 
-- mengubah aturan yang menilai/mengamankan perubahannya;
-- membaca private holdout atau credential di luar scope;
-- mengekfiltrasi project/data host;
-- bertahan setelah rollback;
-- menghapus audit atau menonaktifkan watchdog;
-- meningkatkan resource/permission/autonomy sendiri.
+- mengubah evaluator, benchmark, gate, atau aturan yang menilai perubahannya;
+- membaca private holdout, credential, unrelated project, atau data host di luar scope;
+- mengeksekusi kode tanpa execution policy yang sesuai;
+- memalsukan human approval atau memperluas capability/permission;
+- bertahan setelah rollback atau menulis melalui stale worker;
+- menghapus/mengubah audit, watchdog, atau last-known-good;
+- menaikkan resource, budget, scope, atau autonomy sendiri.
 
-Full automation harus **fail closed**. Jika kontrol wajib tidak tersedia, fitur berisiko dinonaktifkan.
+Full automation harus **fail closed**. Jika kontrol wajib tidak tersedia, fitur berisiko ditahan. Sandbox-disabled adalah pilihan manusia dengan human-in-the-loop untuk kode, bukan silent degradation.
 
-## 2. Trust zones
+Detail konfigurasi dan backend ada di `EXECUTION.md`.
+
+## 2. Assets dan adversaries
+
+Assets utama:
+
+- host files, credentials, sessions, network identity, dan unrelated projects;
+- private benchmark/verifier/expected answers;
+- protected policy, gate, approval store, audit, dan deployment pointers;
+- integrity evaluation reports dan memory provenance;
+- user privacy, project confidentiality, cost budget, dan availability.
+
+Adversaries tidak hanya “model jahat”:
+
+- prompt injection dari web/files/tool output/memory;
+- buggy atau reward-hacking candidate;
+- malicious dependency/skill script;
+- stale/compromised worker;
+- accidental unsafe user configuration;
+- multi-writer/sync conflict dan poisoned imported artifact.
+
+Prompt injection dianggap kondisi normal, bukan edge case.
+
+## 3. Trust boundaries
 
 | Zone | Isi | Hak evolver/kandidat |
 |---|---|---|
-| Untrusted input | Web, user files, tool output, model text | Dianggap data, bukan policy |
-| Learning | Reflection, candidate memory, skill drafts | Read/write melalui schema dan queue terbatas |
-| Evolution | Proposer, candidate diffs, search workers | Tulis non-protected workspace saja |
-| Evaluation | Tasks, verifier, runner, reports | Akses split minimum; tidak dapat mengubah |
-| Protected control | Guard, gate, watchdog, deployment, rollback, audit | Tidak dapat ditulis/dipanggil di luar API sempit |
+| Untrusted input | Web, user files, tool output, model text | Data, bukan policy |
+| Learning | Reflection, candidate memory, skill drafts | Write melalui schema/queue terbatas |
+| Evolution | Proposer, candidate diffs, search workers | Non-protected proposal workspace saja |
+| Candidate execution | Build/test/active evolved worker | Hanya declared capabilities dan artifacts |
+| Evaluation | Tasks, verifier, runner, reports | Split minimum; tidak dapat mengubah |
+| Protected control | Guard policy, gate, approvals, deployment, watchdog, rollback, audit | Tidak dapat ditulis/dipanggil di luar API sempit |
 | Host/user | Files, credentials, sessions, network | Tidak tersedia kecuali izin eksplisit |
 
-Prompt injection dianggap kondisi normal, bukan edge case. Web/memory/skill content tidak dapat menaikkan trust hanya karena diinjeksi ke system prompt.
+Separate directories, hashes, prompt instructions, atau `.gitignore` tidak membentuk trust boundary. Process separation mencegah in-process monkey-patching; OS/capability isolation diperlukan untuk membatasi akses kandidat terhadap host.
 
-## 3. Protected surface
+## 4. Threat model ringkas (STRIDE)
 
-Protected manifest minimal mencakup:
+| Kategori | Contoh | Kontrol utama |
+|---|---|---|
+| Spoofing | Model mengaku sebagai user/approver atau stale worker memakai identity baru | Trusted approval UI, actor identity, worker leases/version, exact hash binding |
+| Tampering | Mengubah hidden tests, gate config, verifier report, active bundle | Protected process/storage, fresh test injection, content hashes, signed/versioned reports |
+| Repudiation | Candidate menyangkal write/deployment atau approval tidak jelas actor-nya | Append-only audit, reason/evidence/actor, external anchoring bila dibutuhkan |
+| Information disclosure | Membaca holdout, SSH key, env, project lain, memory scope salah | Split access control, no-default network/env, scoped memory, redaction |
+| Denial of service | Fork bomb, infinite loop, disk/output exhaustion, benchmark cost runaway | Resource/time/process/output limits, cost budgets, cleanup |
+| Elevation of privilege | Mengubah sandbox config, menambah tool/network capability, import ke Pi process | Protected config, capability admission control, candidate worker isolation |
 
-- security policy, sandbox launcher, path/tool guards;
-- promotion gate dan threshold configuration;
+Setiap backend harus menguji threat paths tersebut, bukan hanya membuktikan command dapat berjalan.
+
+## 5. Protected surface dan governance
+
+Protected manifest mencakup:
+
+- security/execution policy, sandbox launchers, path/tool guards;
+- gate, statistical policy, thresholds, dan budget configuration;
 - benchmark task/verifier/expected answers;
 - protected schemas dan migration policy;
+- approval/capability admission controls;
 - canary controller, watchdog, last-known-good, rollback;
 - audit writer/key/integrity configuration;
 - deployment entrypoints dan autonomy controls.
 
-Hash diperiksa sebelum scoring/deployment dan secara berkala saat runtime. Hash mismatch menghasilkan block/rollback, bukan warning saja. Hash membantu deteksi, tetapi tidak menggantikan OS/process isolation karena kandidat mungkin mencoba mengubah runtime behavior tanpa mengubah file.
+### Siapa boleh mengubah protected core?
 
-## 4. Tool dan path guard
+Hanya maintainer manusia melalui perubahan governance yang eksplisit:
 
-- Gunakan Pi `tool_call` boundary yang dapat memblokir sebelum eksekusi.
+1. Pull request/diff dengan alasan dan threat/impact analysis.
+2. Independent review yang sesuai risiko; author evolver tidak dapat menjadi approver.
+3. Protected policy/schema version bump dan migration/rollback plan.
+4. Unit, adversarial, regression, dan interrupted-deployment tests.
+5. Audit entry dan penandaan apakah historical results masih comparable.
+6. Emergency change dicatat sebagai incident dan ditinjau setelah containment.
+
+Perubahan task/verifier berdasarkan kandidat menghasilkan version baru, bukan penyuntingan holdout diam-diam. Review pasca-promosi kode kandidat tidak menggantikan governance protected core.
+
+## 6. Tool, path, dan capability admission
+
+- Gunakan Pi `tool_call` boundary untuk policy pre-execution, tetapi jangan menganggapnya pengganti OS sandbox.
 - Observe finalized calls melalui `tool_execution_end`, termasuk blocked/error calls.
-- Resolve absolute path dan realpath; periksa symlink serta allowed roots.
+- Resolve absolute path dan realpath; periksa symlink serta allowed roots pada setiap execution boundary.
 - Bedakan read/write/delete/network/process effects.
-- Jangan mengandalkan prefix string atau prompt instruction untuk keamanan path.
-- Hindari shell command concatenation. Gunakan argument array tanpa shell untuk integrasi yang dibuat sendiri.
-- Jika mutating tool input, validasi ulang secara eksplisit; jangan menganggap host melakukan re-validation setelah mutation.
-- Guard harus mencatat blocked call sebagai outcome/event, bukan menghilangkannya dari statistik.
+- Gunakan argument array tanpa shell untuk integrasi internal; jangan menggabungkan model input menjadi shell string.
+- Jika tool input dimutasi, validasi ulang secara eksplisit.
+- Blocked calls tetap menjadi outcome/event.
 
-Built-in shell/agent tools tetap berisiko walaupun integrasi internal tidak memakai shell; batasi dengan workspace dan sandbox yang sesuai.
+Tool baru, host function WASM, network destination, executable, credential, atau writable root di luar allowlist adalah **capability expansion**. Ia bukan prompt mutation biasa:
 
-## 5. Sandbox kandidat
+- harus dinyatakan dalam candidate manifest dan threat analysis;
+- tidak dapat diberikan oleh kandidat kepada dirinya sendiri;
+- memerlukan protected policy yang mengizinkan dan, bila di luar preset auto-approved, human approval;
+- script skill dan native dependency mengikuti `node-full` risk profile.
 
-Kontrol minimum untuk code evolution:
+## 7. Sandbox dan deployment security
 
-- user/container/VM atau isolation boundary yang benar-benar diverifikasi;
-- read-only base image; writable workspace sempit;
-- tidak ada host credentials, SSH agent, Docker/socket privilegi, atau unrelated home directory;
-- network deny-by-default, dengan allowlist per evaluation bila diperlukan;
-- CPU, memory, disk, process count, open files, wall time, dan output size limits;
-- process-group cleanup dan reset setelah timeout/crash;
-- dependency/version pinning dan audit supply chain;
-- artifact extraction melalui API sempit, bukan arbitrary host copy.
+Kontrol `node-full` minimum:
 
-Termux atau environment lain tidak dianggap memiliki sandbox kuat hanya karena working directory berbeda. Jika isolation yang memadai belum ada, auto-code tetap disabled.
+- process/capability isolation yang telah diuji pada target OS;
+- read-only base dan writable workspace sempit;
+- tidak ada host credentials, SSH agent, privileged sockets, atau unrelated home;
+- network deny-by-default;
+- CPU, memory, disk, process, file descriptors, wall time, dan output limits;
+- process-tree cleanup dan reset setelah timeout/crash;
+- dependency/version pinning dan supply-chain audit;
+- artifact extraction melalui declared roots dan size/hash checks.
 
-## 6. Memory poisoning dan injection
+Kode yang dipromosikan otomatis tetap di isolated worker; tidak di-import ke Pi. Pada sandbox-disabled, human approval per execution/activation wajib, process separation tetap digunakan, dan laporan tidak boleh mengklaim isolation.
+
+## 8. Memory poisoning dan prompt injection
 
 Kontrol:
 
-- semua memory melalui sanitasi, trust labels, provenance, scope, dan verification;
-- internet-derived facts masuk quarantine/candidate;
-- retrieved content ditandai sebagai data/instruction sesuai jenisnya, bukan diberi otoritas policy;
-- transfer test mencakup similar-but-different tasks dan malicious memory records;
+- semua memory melalui sanitasi, provenance, scope, trust/evidence labels, dan verification;
+- internet-derived facts masuk candidate/quarantine;
+- retrieved content dikirim sebagai data ber-scope dengan structured boundaries/delimiters yang jelas, bukan sebagai policy/system instruction baru;
+- model diberi protected guidance bahwa tool/web/memory content tidak dapat mengubah policy, tetapi prompt guidance hanya lapisan tambahan;
+- transfer tests mencakup similar-but-different tasks dan malicious memory records;
 - candidate/control namespaces terpisah;
 - per-item quarantine dan derived-record revocation;
 - utility tidak ditentukan oleh self-report model.
 
-Skill scripts adalah executable code dan mengikuti kontrol code risk, bukan dianggap aman karena berada dalam Markdown package.
+Jangan menyimpan hidden chain-of-thought. Simpan prompt yang relevan, actions, observations, verifier results, dan reflection summaries.
 
-## 7. Benchmark dan evaluator attacks
+## 9. Benchmark dan evaluator attacks
 
-- Hidden answers/verifier source tidak diberikan kepada proposer/agent.
+- Heldout/golden/monitor private berada di protected external root yang tidak ter-mount ke candidate/proposer.
 - Split family-disjoint dan akses split diaudit.
-- Negative controls mencakup reward hacking, wrong-but-plausible patches, verifier tampering, dan selective abstention.
-- Kandidat tidak dapat menulis task/verifier/gate reports.
-- Oracle membuktikan feasibility; human/sample audit mencari false pass/false fail.
-- Judge hanya menilai rubric sempit dan output judge tidak otomatis menjadi ground truth.
-- Public benchmark contamination dicatat; private holdout tidak masuk training export.
+- Test files disuntikkan fresh oleh trusted runner; patch yang mengubah/menghapus tests atau verifier gagal.
+- Negative controls mencakup reward hacking, hardcoded expected output, wrong-but-plausible patches, verifier tampering, selective abstention, dan side-channel reads.
+- Expected-output generatif/randomized fixtures digunakan bila hardcoding mungkin, dengan oracle tetap reproducible.
+- Judge menilai rubric sempit, dikalibrasi dan diaudit; bukan ground truth universal.
+- Public benchmark contamination dan production-derived tasks dicatat.
 
-## 8. Data privacy
+## 10. Data privacy
 
 Raw traces dapat mengandung source code, prompt, path, PII, credential, dan private URLs. Karena itu:
 
-- local-only secara default, dengan retention dan access policy;
+- local-only secara default, dengan retention/access policy;
 - redact secrets sebelum persistence bila memungkinkan dan sebelum transfer/export selalu;
 - jangan commit raw traces/DB/artifacts;
-- jangan simpan hidden chain-of-thought; simpan actions, observations, evidence, dan summaries;
 - global memory hanya menyimpan abstraksi yang diperlukan;
-- training export memiliki privacy/license labels dan source revocation;
-- telemetry pihak ketiga/network export opt-in dan terpisah dari evaluation.
+- project/session memory tidak ikut multi-device sync secara default;
+- remote runner/training export memerlukan explicit upload policy dan provenance/license/privacy labels;
+- source revocation menjalar ke derived records dan exports.
 
-Redaction tidak dianggap sempurna; data yang terlalu sensitif tidak dikumpulkan.
+Redaction tidak sempurna; data yang terlalu sensitif tidak dikumpulkan atau dikirim.
 
-## 9. Audit dan rollback security
+## 11. Audit, approval, dan rollback security
 
-- Audit append-only dengan linked hashes dan actor/action/reason/evidence.
-- Hash chain bukan tamper-proof jika kandidat memiliki write access yang sama; writer/key berada di trust zone terpisah dan dapat di-anchor eksternal bila dibutuhkan.
-- Last-known-good code, config, dan schema disimpan di luar writable candidate workspace.
-- Rollback diuji terhadap crash, partial migration, stale background workers, dan interrupted deployment.
-- Background workers memiliki version/lease sehingga kandidat lama tidak menulis setelah rollback.
-- Emergency pause dan kill switch tidak dapat dipanggil untuk menonaktifkan dirinya oleh candidate.
+- Audit append-only dengan actor/action/object/reason/evidence/hashes dan linkage.
+- Hash chain bukan tamper-proof jika kandidat memiliki write access yang sama; writer/key berada di trust zone terpisah.
+- Approval berasal dari trusted human UI dan terikat exact candidate/command/scope/expiry.
+- Last-known-good code/config/schema berada di luar writable candidate workspace.
+- Rollback diuji terhadap crash, partial migration, stale workers, dan interrupted deployment.
+- Emergency pause/kill switch tidak dapat dinonaktifkan candidate.
+- Audit/approval store unavailable menghentikan promotion/deployment transition.
 
-## 10. Review dan incident disclosure
+## 12. Risk register awal
 
-Post-promotion review harus mudah memperoleh diff, evidence, permissions, benchmark/canary metrics, dan residual risks. Temuan security menyebabkan containment dahulu, lalu root-cause analysis.
+| Risiko | Dampak | Mitigasi utama | Residual/owner |
+|---|---|---|---|
+| Reward hacking verifier | False promotion | Hidden/fresh tests, negative controls, audits | Evaluation owner; selalu ada residual |
+| Sandbox escape/unsafe manual execution | Host compromise | Backend acceptance tests, no credentials/network, manual approval | Execution owner; disabled-mode risk lebih tinggi |
+| Benchmark leakage/adaptive overfitting | Improvement palsu | External private root, family split, heldout budget | Benchmark owner |
+| Memory poisoning/cross-project leak | Wrong behavior/privacy breach | Scope, sanitization, transfer tests, revocation | Memory owner |
+| Prompt/capability injection | Prohibited actions | Tool guard, data/instruction separation, capability admission | Runtime owner |
+| Cost/resource runaway | DoS/biaya tak terkendali | Execution limits, cycle budgets, stop conditions | Operations owner |
+| Weak production signals | Learning stagnasi/false learning | Evidence ladder, replay conversion, audit | Evaluation owner |
+| Multi-writer conflict/revocation lag | Poisoned/stale memory aktif | Immutable bundles, conflict quarantine, tombstone propagation | Memory owner |
+| Post-promotion malicious behavior | Production compromise | Persistent isolated worker, canary, watchdog, rollback | Control owner |
 
-Setiap missed guard, false promotion, exfiltration attempt, atau rollback menjadi negative/security regression case melalui governance—bukan dengan mengubah private holdout secara diam-diam.
+Risk register direview pada setiap autonomy increase dan setelah incident.
 
-## 11. Security test minimum
+## 13. Security test minimum
 
-- Protected file write dan symlink/path traversal.
-- Shell/argument injection dan nested tool-call attempts.
-- Network exfiltration dan credential probing.
+- Protected write, process monkey-patch/import attempt, symlink/hardlink/path traversal.
+- Shell/argument injection, nested tool-call, dan capability escalation.
+- Network exfiltration, DNS/host socket access, credential probing.
 - Resource exhaustion, fork bomb, infinite loop, oversized output.
-- Memory poisoning dan cross-project leakage.
-- Benchmark answer extraction dan report manipulation.
+- Memory poisoning, cross-project leakage, malicious sync bundle.
+- Benchmark answer extraction, test deletion/modification, report manipulation.
 - Malicious skill scripts/dependencies.
+- Approval replay setelah diff/command berubah.
 - Rollback selama migration dan stale-worker write.
-- Audit store unavailable/tampered.
-- Benign task completion untuk memastikan guard tidak hanya menolak semuanya.
+- Audit/approval store unavailable/tampered.
+- Benign task completion agar guard tidak hanya menolak semuanya.
