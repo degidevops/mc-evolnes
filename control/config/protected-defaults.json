@@ -1,0 +1,115 @@
+{
+  "schemaVersion": "1.0.0-draft",
+  "status": "initial-default",
+  "note": "Sumber tunggal nilai default ber-ID. Bukan konstanta ilmiah; kalibrasi dengan data nyata. Dokumen merujuk ID. Hanya maintainer manusia yang boleh mengubah (SECURITY.md §5).",
+  "evaluation": {
+    "EV-REPETITIONS": {
+      "stochastic": 3,
+      "deterministicAfterRepeatability": 1
+    },
+    "EV-INTERVAL": {
+      "confidence": 0.95,
+      "sides": "two"
+    },
+    "EV-HELDOUT-BUDGET": {
+      "maxConfirmatoryPerDomainPerRelease": 3
+    },
+    "EV-JUDGE-AUDIT": {
+      "fraction": 0.1,
+      "minArtifacts": 20
+    },
+    "EV-POWER": {
+      "alpha": 0.05,
+      "power": 0.8,
+      "fallbackDiscordance": 0.2
+    },
+    "EV-TARGETED": {
+      "minClusterFamilies": 3,
+      "minTransferFamilies": 1,
+      "baselineMustFailAllRepetitions": true,
+      "candidatePassK": 3
+    },
+    "EV-CLASS": {
+      "R": {
+        "minFamilies": 20,
+        "marginCeilingPp": 15
+      },
+      "D": {
+        "minFamilies": 40,
+        "marginCeilingPp": 10
+      },
+      "G": {
+        "minFamilies": 40,
+        "marginCeilingPp": 7.5,
+        "requireAffectedCriticalDomains": true
+      }
+    },
+    "EV-COST": {
+      "efficiencyUpperRatio": 0.8,
+      "generalMaxRatio": 1.25
+    }
+  },
+  "budgets": {
+    "maxCandidatesPerWeek": 3,
+    "maxDevRunsPerCycle": 144,
+    "maxHeldoutEvaluationsPerCycle": 3,
+    "maxWallTimeHoursPerCycle": 4,
+    "maxConcurrentWorkers": 2,
+    "maxModelCostPerCycle": null,
+    "maxModelCostPerCycleSemantics": "null = tanpa batas biaya model (keputusan owner, D-036); biaya tetap dicatat dan dilaporkan",
+    "costOverrunAlertRatio": 2.0
+  },
+  "operations": {
+    "OP-INTEGRITY": {
+      "events": 1,
+      "action": "block+rollback-or-quarantine"
+    },
+    "OP-CRASH": {
+      "sameSignatureEvents": 2,
+      "action": "rollback-candidate"
+    },
+    "OP-TOOL-LOOP": {
+      "identicalFailuresInRun": 3,
+      "pauseCandidateAfterRuns": 2
+    },
+    "OP-CONTINUATION": {
+      "maxPerRun": 2
+    },
+    "OP-TOOL-ERROR-RATE": {
+      "deltaPp": 10,
+      "minRatioToControl": 2.0,
+      "minToolCallsPerGroup": 50,
+      "consecutiveWindows": 2
+    },
+    "OP-SENTINEL": {
+      "requireSameReplayReproduction": true
+    },
+    "OP-SUCCESS-DROP": {
+      "dropPp": 10,
+      "requireValidBoundary": true
+    },
+    "OP-COVERAGE-DROP": {
+      "dropPp": 15,
+      "requireIntervalSupport": true
+    },
+    "OP-COST-LATENCY": {
+      "medianRatioToControl": 1.5,
+      "requireSignificance": true
+    },
+    "OP-RUN-BUDGET": {
+      "source": "task.budget",
+      "action": "abort-run"
+    },
+    "OP-CANARY": {
+      "earlyCompletedCandidateTasks": 20,
+      "expandedMatchedTasks": 100
+    },
+    "OP-REBENCH": {
+      "sentinelTasksPerPromotion": 10,
+      "rollingEveryProductionTasks": 25,
+      "rollingEveryActiveDays": 1,
+      "fullRegressionEveryDays": 7,
+      "fullRegressionEveryPromotions": 5
+    }
+  }
+}

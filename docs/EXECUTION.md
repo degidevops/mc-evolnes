@@ -6,7 +6,9 @@ Sandbox membatasi kerusakan ketika kode yang dihasilkan agent dijalankan. Ia buk
 
 Kebutuhan ini muncul **sebelum evolusi kode**: build/test pada benchmark coding, script skill, dan command yang dibuat agent juga dapat mengeksekusi kode yang belum dipercaya.
 
-Perlindungan yang dituju:
+Dalam sesi `production`, command agent mengikuti izin Pi pengguna dan tool guard (lihat §1.1), bukan pipeline approval di dokumen ini.
+
+Perlindungan yang dituju (pada konteks `evaluation` dan `evolution`):
 
 - filesystem dan symlink/path traversal;
 - network dan exfiltration;
@@ -16,6 +18,18 @@ Perlindungan yang dituju:
 - cleanup setelah pass, fail, timeout, atau crash.
 
 Tidak ada satu mekanisme yang menjalankan arbitrary Node/TypeScript secara aman, tanpa VM, dengan implementasi identik di semua OS. Portability berada pada kontrak runner dan policy; kemampuan eksekusi dilaporkan per platform secara eksplisit.
+
+## 1.1 Konteks eksekusi
+
+| Konteks | Contoh | Kebijakan |
+|---|---|---|
+| `production` | Sesi harian Pi di mesin pengguna, termasuk bekerja dengan proses yang sedang berjalan | Izin Pi pengguna + tool guard sebagai pengaman kesalahan. Tidak ada approval per command, tidak ada klaim isolasi. Trace dan outcome tetap direkam. |
+| `evaluation` | Run benchmark, oracle, negative controls, replay | Workspace sementara dan reset per task (soal reproduktifitas). Profil eksekusi dan approval di bawah berlaku. |
+| `evolution` | Build/test kode kandidat, evaluasi dan aktivasi kandidat | Seluruh dokumen ini berlaku. |
+
+- `sandbox.enabled=false` berarti tidak ada isolasi OS pada `evaluation`/`evolution`; ia tidak mengubah perilaku `production`.
+- Task benchmark tidak boleh bergantung pada proses yang berjalan di host; gunakan fixture atau namespace terisolasi. Sesi produksi yang bergantung pada proses host dan tidak dapat direkonstruksi tetap menjadi trace/reflection, bukan verified replay (`PRODUCTION_SIGNALS.md` §4).
+- Mode minimal tidak boleh dilabeli "sandboxed" pada laporan apa pun.
 
 ## 2. Tiga execution profiles
 
@@ -66,7 +80,7 @@ Konfigurasi ini adalah protected policy, bukan genome dan bukan sesuatu yang dap
 |---|---|---|
 | Perubahan deklaratif low-risk | Otomatis melalui gate | Otomatis melalui gate |
 | `wasm-pure` | Otomatis jika probe lulus | Sama; WASM worker tetap wajib, bukan berarti menonaktifkan capability limits |
-| Build/test kode hasil agent | Otomatis hanya dengan backend terverifikasi | Menunggu approval eksekusi manusia |
+| Build/test kode hasil agent pada `evaluation`/`evolution` | Otomatis hanya dengan backend terverifikasi | Menunggu approval eksekusi manusia |
 | Evaluasi `node-full` | Otomatis dengan backend terverifikasi | Manual per kandidat |
 | Aktivasi/canary kode | Otomatis hanya dalam isolated worker dan pipeline lengkap | Approval manusia per transisi/scope |
 | Backend gagal | Stop; `unverified`/`unsupported` | Tidak relevan; jalur manual sudah dipilih |
@@ -177,3 +191,9 @@ Jika salah satu kontrol wajib gagal, auto-code untuk backend tersebut off. Manua
 - Coding benchmark dengan process tests hanya berjalan melalui backend eligible atau manual approval.
 - `wasm-pure` ditambahkan setelah ada use case nyata; jangan membangun toolchain WASM besar sebelum vertical slice.
 - Native backend penuh dan remote runner adalah workstream terpisah, bukan prasyarat untuk membuktikan memory/prompt evolution.
+
+## 12. Akses model dan credential
+
+- Panggilan ke penyedia LLM berasal dari runtime Pi di sisi host dengan konfigurasi provider pengguna. Worker kandidat (`wasm-pure`, `node-full`) tidak menerima credential dan tidak memiliki jaringan; `environmentAllowlist` kosong secara default.
+- Pada `evaluation`, runner yang memanggil Pi menegakkan budget token, biaya, dan waktu per-run dari hitungan yang ia catat sendiri, bukan dari laporan agent.
+- Gateway model (token per-run, key di luar proses agent) adalah hardening yang ditunda (D-034). Antarmuka runner dijaga agar gateway dapat ditambahkan tanpa mengubah kontrak `ExecutionSpec`.

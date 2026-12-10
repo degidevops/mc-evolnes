@@ -82,7 +82,7 @@ interface TaskSpec {
   negativeControls: Protected<NegativeControlSpec[]>;
 
   determinism: "deterministic" | "stochastic";
-  evaluationMode: "executable" | "hybrid" | "calibrated-judge";
+  evaluationMode: "deterministic" | "executable" | "hybrid" | "calibrated-judge";
   executionProfile: ExecutionProfile;
   environment: EnvironmentSpec;
   budget: Budget;
@@ -110,6 +110,7 @@ interface TaskValidation {
 - `TaskSpec.id + version + verifier.version + environment.hash` menentukan evaluation semantics.
 - `expectedOutcome`, oracle, private negative controls, dan heldout content tidak tersedia kepada proposer/candidate.
 - `determinism` dan `evaluationMode` eksplisit per task; aggregate deterministic count dihitung dari registry.
+- `deterministic`: pengecekan artifact/state tanpa menjalankan kode agent atau kandidat. `executable`: menjalankan test/build/proses. `hybrid`/`calibrated-judge`: melibatkan judge.
 - Semua active tasks membutuhkan `validation.state="passed"`. Draft/example tidak boleh masuk gate.
 
 ## 3. VerifierSpec dan Evidence
@@ -166,6 +167,7 @@ interface ExecutionSpec {
   contentHash: ContentHash;
   requestedBackend: "auto" | "declarative" | "wasm" | "linux-namespaces" | "windows-appcontainer" | "external";
   sandboxEnabled: boolean;
+  context: "production" | "evaluation" | "evolution";
 
   argv: string[];                 // Normalized executable + args; no shell string.
   cwd: string;                    // Validated realpath.
@@ -488,10 +490,12 @@ interface Candidate {
   contentDiffHash: ContentHash;
 
   objective: {
-    kind: "improvement" | "non-regression";
+    kind: "targeted-improvement" | "non-regression" | "efficiency" | "broad-improvement";
+    evidenceClass: "R" | "D" | "G";
     primaryMetric: string;
-    minimumEffect?: number;
-    nonInferiorityMargin?: number;
+    clusterFamilyIds?: string[];     // wajib untuk targeted-improvement
+    minimumEffect?: number;          // broad-improvement saja
+    nonInferiorityMargin?: number;   // dalam poin persentase; tidak melebihi ceiling kelas
   };
   mutation: MutationDescriptor;
   executionProfile: ExecutionProfile;
@@ -528,6 +532,13 @@ interface EvaluationReport {
   candidateEnvironmentHash: ContentHash;
   pairing: { method: string; matchedRunPairs: number; discordantPairs?: Record<string, number> };
   statisticalMethods: string[];
+  power: {
+    requiredFamilies: number;
+    availableFamilies: number;
+    assumedDiscordance: number;
+    minimumDetectableEffect: number;
+    status: "adequate" | "underpowered";
+  };
   multipleComparisons: { policy: string; metricFamilies: string[]; adjustedResultsRef?: ArtifactRef };
 
   baseline: ScoreVector;

@@ -92,7 +92,7 @@
     }
   ],
   "determinism": "deterministic",
-  "evaluationMode": "executable",
+  "evaluationMode": "deterministic",
   "executionProfile": "declarative",
   "environment": {
     "fixtureIsolation": "temporary-directory",

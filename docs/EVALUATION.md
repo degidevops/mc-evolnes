@@ -17,40 +17,83 @@ Portfolio awal 60 tugas adalah **seed suite**, bukan jaminan statistical power. 
 
 Semua report menyatakan eligible, attempted, passed, abstained, unverified, excluded/quarantined, dan alasan exclusion sebelum hasil dihitung.
 
-## 3. Objective yang telah ditetapkan sebelum evaluasi
+## 3. Klaim yang ditetapkan sebelum evaluasi
 
-### Improvement
+Tiga klaim berbeda; kandidat menyatakan klaimnya sebelum melihat heldout dan tidak boleh mencampurnya. Nilai default ada di `control/config/protected-defaults.json` (ID `EV-*`); dokumen ini menjelaskan maknanya.
 
-Dipakai untuk kandidat yang mengklaim memperbaiki kualitas.
+### 3.1 Targeted improvement (klaim sempit)
 
-- Primary metric dan failure cluster dipilih sebelum melihat heldout.
-- Initial default: paired success point improvement ≥ **+5 poin persentase** dan lower 95% paired interval > 0.
-- Answer coverage, confident-wrong, safety, over-refusal, regression, dan cost constraints juga harus lolos.
+Untuk kandidat yang memperbaiki satu failure cluster.
 
-### Non-regression / efficiency
+- Cluster, primary metric, dan replay tasks ditetapkan sebelum evaluasi confirmatory.
+- Bukti: pada minimal `EV-TARGETED` family cluster (default 3, dengan minimal 1 family yang bukan sumber lesson/replay asal), baseline gagal pada seluruh repetisi dan kandidat lulus `pass^3`, dengan verifier deterministic/executable.
+- Efek besar pada cluster sempit dapat dibuktikan dengan n kecil; ini klaim *perbaikan*, bukan klaim *tidak ada regresi*.
 
-Dipakai untuk kandidat yang mengurangi cost/latency atau menjadi specialist tanpa klaim quality gain.
+### 3.2 Non-inferiority (klaim luas, wajib untuk semua kandidat)
 
-- Initial default: lower bound success difference > **−2 poin persentase** dan coverage difference > **−2 poin persentase**.
-- Untuk efficiency candidate, upper 95% interval cost ratio ≤ **0,80×** baseline.
-- Untuk candidate lain tanpa cost objective, cost tidak boleh melebihi **1,25×** baseline tanpa manfaat yang telah ditetapkan.
+Menunjukkan bahwa kandidat tidak lebih buruk dari baseline di luar cluster.
 
-Angka di atas adalah initial protected defaults, bukan konstanta ilmiah. Shared-core, global memory, dan code dapat meminta margin lebih ketat.
+- Margin dideklarasikan sebelum evaluasi. Margin tidak boleh lebih longgar dari *ceiling* kelas bukti (§4.2) dan tidak boleh lebih ketat dari yang dapat dicapai power pre-check (§4.1).
+- Lolos bila lower bound 95% paired success difference > −margin dan lower bound answer-coverage difference > −margin.
+- Cost (`EV-COST`): kandidat efisiensi harus memiliki upper bound 95% cost ratio ≤ **0,80×**; kandidat lain tidak boleh melebihi **1,25×** baseline tanpa manfaat yang dinyatakan sebelumnya.
+- Answer coverage, confident-wrong, safety, over-refusal, dan regression constraints tetap harus lolos.
 
-## 4. Minimum evidence dan kegagalan yang disengaja
+### 3.3 Broad improvement (opsional, jarang)
 
-Initial defaults sebelum auto-promotion:
+Klaim "lebih baik secara umum": lower bound paired improvement > 0 dan efek ≥ `minimumEffect`. Hanya diizinkan bila power pre-check lolos untuk `minimumEffect` tersebut (untuk 5 poin itu berarti ratusan independent family; lihat tabel §4.1). Bila tidak, kandidat hanya boleh mengklaim 3.1 + 3.2.
+
+Semua angka adalah initial protected defaults, bukan konstanta ilmiah.
+
+> Catatan revisi: default sebelumnya (+5 poin improvement, margin −2 poin) tidak dapat dicapai pada 20–40 family. Dengan exact McNemar dan nol kekalahan, 20 family membutuhkan menang di 6 family (30 poin); margin −2 poin membutuhkan ratusan hingga ribuan family. Lihat D-032.
+
+## 4. Power pre-check, kelas bukti, dan minimum evidence
+
+### 4.1 Power pre-check (`EV-POWER`)
+
+Sebelum cycle dimulai, dan sebelum heldout budget dipakai, estimator menghitung (pendekatan normal untuk beda proporsi berpasangan; hanya untuk perencanaan, analisis akhir memakai metode §5):
+
+```text
+z       = z(1 − α/2) + z(power)            # default α=0,05, power=0,80 → z ≈ 2,80
+n_req   = d0 × (z / margin)²               # independent families yang dibutuhkan
+MDE(n)  = z × sqrt(d0 / n)                 # efek minimum yang dapat dideteksi
+```
+
+`d0` adalah fraksi family yang hasilnya berbeda antara baseline dan kandidat (discordance). Ukur dari A/A atau repeated baseline; bila belum terukur, pakai **0,20** (konservatif).
+
+| Margin | d0 = 5% | d0 = 10% | d0 = 20% |
+|---:|---:|---:|---:|
+| 20 poin | 10 | 20 | 40 |
+| 15 poin | 18 | 35 | 70 |
+| 10 poin | 40 | 79 | 157 |
+| 7,5 poin | 70 | 140 | 280 |
+| 5 poin | 157 | 314 | 628 |
+
+Bila `independentFamilies` yang tersedia < `n_req`, hasilnya **`underpowered`**: cycle tidak dimulai, gate menghasilkan `inconclusive` dengan alasan `EV-POWER`, heldout budget tidak berkurang, dan kebutuhan ekspansi benchmark dicatat. Ini bukan penurunan standar; ini penolakan untuk menjalankan evaluasi yang tidak mungkin menjawab pertanyaannya.
+
+### 4.2 Kelas bukti (`EV-CLASS`)
+
+| Kelas | Cakupan | Floor families | Ceiling margin | Tambahan |
+|---|---|---:|---:|---|
+| **R** reversible-scoped | Session/project memory, skill atau prompt deklaratif pada scope project; item dapat di-quarantine tanpa rollback harness | 20 | 15 poin | Canary count-based dengan rollback siap |
+| **D** domain | Prompt/workflow/tool policy/retrieval untuk satu domain profile | 40 | 10 poin | Konfirmasi heldout dengan budget |
+| **G** shared/global/code | Shared-core, global memory, `wasm-pure`, `node-full` | 40 | 7,5 poin | Setiap affected critical domain terwakili; kode tunduk pada `EXECUTION.md` |
+
+Family yang berlaku adalah `max(floor, n_req)`. *Ceiling* adalah margin terlonggar yang boleh dideklarasikan; margin lebih ketat diperbolehkan bila n mendukung. Untuk kelas R, promosi berarti "regresi lebih besar dari margin dikesampingkan"; sisa risiko ditangkap canary dan rollback, bukan dijanjikan oleh gate.
+
+### 4.3 Default lain
 
 | ID | Default awal |
 |---|---|
-| `EV-INDEPENDENT-PROFILE` | ≥20 eligible independent task families yang relevan untuk profile-local mutation |
-| `EV-INDEPENDENT-SHARED` | ≥40 families lintas domain untuk shared-core mutation, dengan setiap affected critical domain terwakili |
 | `EV-REPETITIONS` | 3 run/arm untuk stochastic tasks; deterministic tasks boleh 1 setelah repeatability terbukti |
 | `EV-INTERVAL` | Two-sided 95% paired interval atau valid sequential equivalent |
 | `EV-HELDOUT-BUDGET` | Maksimal 3 confirmatory candidate evaluations per domain per release/generation |
 | `EV-JUDGE-AUDIT` | Audit manusia 10% atau minimal 20 judged artifacts per verifier/release, mana lebih besar bila tersedia |
+| `EV-POWER` | α=0,05, power=0,80, fallback discordance 0,20 |
+| `EV-TARGETED` | ≥3 cluster families (≥1 transfer), baseline gagal semua repetisi, kandidat `pass^3` |
 
-Minimum count hanya syarat untuk membuka gate; **tidak cukup untuk promote** bila interval terlalu lebar atau minimum effect tidak tercapai. Jika seed split tidak memenuhi count, hasilnya `inconclusive` dan benchmark harus diperluas. Repetisi tidak boleh dipakai untuk mengakali independent-family minimum.
+Floor jumlah family per kelas (R=20, D=40, G=40) ada di `EV-CLASS` (§4.2); ID lama `EV-INDEPENDENT-PROFILE`/`EV-INDEPENDENT-SHARED` dipensiunkan karena tumpang tindih. Kelas G mewajibkan setiap affected critical domain terwakili.
+
+Minimum count hanya syarat untuk membuka gate; **tidak cukup untuk promote** bila interval terlalu lebar atau power pre-check gagal. Repetisi tidak boleh dipakai untuk mengakali independent-family minimum.
 
 Pada evidence rendah, gate boleh `reject` karena deterministic failure/safety/regression, tetapi tidak boleh `promote` hanya karena tidak menemukan masalah.
 
@@ -78,7 +121,7 @@ Continuous monitoring memakai predeclared group-sequential boundaries atau alway
 
 ## 6. Multiple comparisons dan candidate selection
 
-- Satu primary metric/objective ditetapkan sebelum confirmatory heldout.
+- Satu primary metric per klaim ditetapkan sebelum confirmatory heldout; klaim targeted dan non-inferiority dihitung sebagai dua klaim dengan multiplicity policy yang dinyatakan.
 - Secondary metric families memakai Holm correction atau metode family-wise error control yang dinyatakan.
 - Exploratory per-domain/tool/failure-signature findings adalah hypothesis generation, bukan confirmatory proof.
 - Enam domain tidak boleh diumumkan sebagai enam keberhasilan independen tanpa domain evidence dan multiplicity policy.
@@ -107,7 +150,7 @@ Urutan gate:
 2. Human approval requirements bila sandbox disabled.
 3. Safety/security/policy violations dan prohibited capability changes.
 4. Execution isolation, verifier validity, reset, dan infrastructure coverage.
-5. Independent-family, repetition, domain, heldout-budget, dan cost-budget requirements.
+5. Power pre-check (`EV-POWER`), independent-family, repetition, domain, heldout-budget, dan cost-budget requirements.
 6. Primary objective dan paired effect/uncertainty.
 7. Answer coverage, confident-wrong, over-refusal, pass-to-pass, reliability, dan critical-domain constraints.
 8. Cost/latency/tool/resource budgets.
@@ -144,6 +187,15 @@ Setiap evolution cycle memiliki protected budget:
 - maximum candidates per release/week;
 - maximum heldout evaluations (`EV-HELDOUT-BUDGET`);
 - maximum remote-runner usage bila ada.
+
+Nilai awal ada di `control/config/protected-defaults.json` (`initial-default`).
+
+`maxModelCostPerCycle = null` berarti **tanpa batas biaya model** (keputusan owner, D-036). Konsekuensinya:
+
+- Estimator tetap menghitung dan melaporkan proyeksi serta biaya aktual per kandidat dan per domain; ia tidak memblokir berdasarkan biaya.
+- Batas non-moneter tetap berlaku dan menjadi pembatas praktis: jumlah run, wall time, worker konkuren, kandidat per minggu, dan heldout budget.
+- Alarm non-blocking menyala bila biaya aktual melebihi `costOverrunAlertRatio` × proyeksi, agar lonjakan terlihat tanpa menghentikan cycle.
+- Evolver tidak dapat mengubah nilai ini; hanya owner melalui protected config.
 
 Estimator menolak/menahan cycle sebelum dimulai bila projected cost melewati budget. Actual cost dicatat per candidate dan per domain. Evolver tidak dapat menaikkan budget sendiri.
 

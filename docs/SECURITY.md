@@ -120,7 +120,9 @@ Kontrol `node-full` minimum:
 - dependency/version pinning dan supply-chain audit;
 - artifact extraction melalui declared roots dan size/hash checks.
 
-Kode yang dipromosikan otomatis tetap di isolated worker; tidak di-import ke Pi. Pada sandbox-disabled, human approval per execution/activation wajib, process separation tetap digunakan, dan laporan tidak boleh mengklaim isolation.
+Kode yang dipromosikan otomatis tetap di isolated worker; tidak di-import ke Pi.
+
+**Mode minimal (sandbox disabled) pada tahap desain.** Pada mode ini kerahasiaan benchmark privat, integritas audit, dan pemisahan approval store dari agent bersifat policy-based (tool guard, pemisahan proses, hak akses file), bukan batas OS. Risiko residual ini diterima secara sadar selama sistem belum menjalankan evolusi kode atau naik di atas L2. Sebelum L3+ atau auto-code risiko itu harus dikurangi atau diterima ulang secara eksplisit (`PLAN.md` §3.1). Sesi produksi tidak terikat approval per command (D-031). Pada sandbox-disabled, human approval per execution/activation wajib, process separation tetap digunakan, dan laporan tidak boleh mengklaim isolation.
 
 ## 8. Memory poisoning dan prompt injection
 
@@ -180,7 +182,7 @@ Redaction tidak sempurna; data yang terlalu sensitif tidak dikumpulkan atau diki
 | Benchmark leakage/adaptive overfitting | Improvement palsu | External private root, family split, heldout budget | Benchmark owner |
 | Memory poisoning/cross-project leak | Wrong behavior/privacy breach | Scope, sanitization, transfer tests, revocation | Memory owner |
 | Prompt/capability injection | Prohibited actions | Tool guard, data/instruction separation, capability admission | Runtime owner |
-| Cost/resource runaway | DoS/biaya tak terkendali | Execution limits, cycle budgets, stop conditions | Operations owner |
+| Cost/resource runaway | DoS/biaya tak terkendali | Execution limits, cycle budgets non-moneter, alarm overrun biaya, stop conditions | Operations owner; biaya model tidak dibatasi secara default (D-036) |
 | Weak production signals | Learning stagnasi/false learning | Evidence ladder, replay conversion, audit | Evaluation owner |
 | Multi-writer conflict/revocation lag | Poisoned/stale memory aktif | Immutable bundles, conflict quarantine, tombstone propagation | Memory owner |
 | Post-promotion malicious behavior | Production compromise | Persistent isolated worker, canary, watchdog, rollback | Control owner |

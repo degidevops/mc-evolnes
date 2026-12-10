@@ -39,7 +39,7 @@ Memisahkan directory dalam satu package tidak membentuk security boundary. Contr
 3. Bekukan model, genome, skill, memory, execution policy, dan tool-policy snapshot.
 4. Inject prompt dan memory dalam token budget.
 5. Jalankan agent dengan tool guard dan run budgets.
-6. Jika task mengeksekusi kode agent, gunakan execution profile yang sah atau minta human approval pada sandbox-disabled mode.
+6. Konteks `production`: eksekusi tool mengikuti izin Pi pengguna dan tool guard (pengaman kesalahan, bukan boundary), tanpa approval per command dan tanpa klaim isolasi. Konteks `evaluation`/`evolution`: gunakan execution profile yang sah atau human approval pada sandbox-disabled mode (`EXECUTION.md` §1.1).
 7. Kumpulkan production/verifier evidence; verification continuation dibatasi.
 8. Finalkan trace/outcome saat `agent_settled`.
 9. Antrekan reflection/curator secara asinkron.
@@ -173,6 +173,7 @@ extensions/mc-evolnes/       # Pi adapter/client; bukan process boundary
 └── tests/
 
 control/                     # PROTECTED supervisor source
+├── config/                  # protected-defaults.json (nilai default ber-ID)
 ├── gate/
 ├── deployment/
 ├── approvals/

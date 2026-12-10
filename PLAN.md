@@ -55,7 +55,7 @@ Detail di `docs/EXECUTION.md`.
 **Exit criteria**
 
 - No-op extension start/reload/shutdown tanpa mengubah prompt/tool.
-- Protected write, config escalation, dan path/symlink traversal ditolak oleh test.
+- Protected write, config escalation, dan path/symlink traversal dasar ditolak oleh unit test; suite adversarial penuh mengikuti §3.1.
 - `sandbox.enabled=true` + backend gagal menyebabkan fail closed; tidak ada silent host fallback.
 - `sandbox.enabled=false` memaksa code auto-execute/auto-promote off dan menghasilkan approval states.
 - Capability matrix membedakan `declarative`, `wasm-pure`, dan `node-full`; tidak ada klaim dukungan tanpa test.
@@ -107,6 +107,7 @@ Detail di `docs/EXECUTION.md`.
 - Buat evaluator terisolasi dengan split-specific access dan frozen candidate.
 - Implementasikan paired binary/continuous analyses, reliability, multiple-comparison policy, independent-family minimum, dan `inconclusive`.
 - Tambahkan heldout budget, objective declaration, minimum effect/non-inferiority margins, dan evaluation cost estimator.
+- Implementasikan power pre-check (`EV-POWER`), pemisahan klaim targeted/non-inferiority, dan kelas bukti R/D/G (`EVALUATION.md` §3–4).
 - Buat deterministic gate dan mapping `promote → gate_approved`, bukan active.
 - Implementasikan protected approvals, last-known-good, atomic pointer swap, rollback, dan audit.
 - Uji gate dengan kandidat lebih baik, lebih buruk, mahal, abstain-heavy, flaky, unsafe, best-of-N, dan insufficient-sample.
@@ -115,6 +116,7 @@ Detail di `docs/EXECUTION.md`.
 
 - Satu manual prompt mutation melewati pipeline tanpa automatic learning.
 - Small/noisy suite tidak dapat mempromosikan kandidat walaupun point estimate terlihat bagus.
+- Cycle `underpowered` tidak dimulai dan tidak memakai heldout budget.
 - Bad/flaky/unsafe candidates ditolak; insufficient evidence menghasilkan paused/inconclusive.
 - Kandidat tidak dapat mengubah threshold, task, verifier, approval, budget, atau audit history.
 - Rollback bekerja setelah interrupted deployment dan stale workers tidak dapat menulis.
@@ -216,6 +218,17 @@ Detail di `docs/EXECUTION.md`.
 
 Level dapat berbeda per domain dan jenis mutasi. Sandbox-disabled code tetap L1 walaupun test telah dijalankan dengan approval. Naik level membutuhkan evaluation dan governance, bukan hanya lamanya sistem berjalan.
 
+### 3.1 Gating security test per autonomy level
+
+| Level | Test minimum sebelum level diaktifkan |
+|---|---|
+| L0–L2 | Unit test: guard path/symlink dasar, invariant config, redaction, approval terikat hash. Tidak ada klaim isolasi. |
+| L3 | L2 + protected write/config escalation, approval replay, rollback saat deployment terputus, stale worker, kegagalan audit/approval store. |
+| L4 | L3 + memory poisoning, kebocoran lintas project, malicious sync bundle, ekstraksi jawaban benchmark. |
+| L5 | L4 + seluruh acceptance test backend (`EXECUTION.md` §10) dan `SECURITY.md` §13 penuh. |
+
+Suite ini tidak menghambat vertical slice pertama. Naik level tanpa suite yang bersangkutan tidak diizinkan.
+
 ## 4. Vertical slice pertama
 
 Slice pertama tidak mengeksekusi kode kandidat agar execution boundary dapat dibuktikan terpisah dari statistical gate:
@@ -240,6 +253,7 @@ Tidak ada auto-memory, global transfer, atau code mutation pada vertical slice p
 - [ ] Buat `package.json`/TypeScript scaffold, lint/test/CI, dan pin Pi/Node runtime.
 - [ ] Implementasikan schema awal dari `SCHEMAS.md` dengan compatibility tests.
 - [ ] Implementasikan protected config, sandbox mode invariants, manifest, dan guard tests.
+- [ ] Implementasikan loader `control/config/protected-defaults.json` dan power pre-check (`EVALUATION.md` §4.1).
 - [ ] Buat capability matrix Pi/Node/WASM/native sandbox per OS/CPU.
 - [ ] Validasi `files-001` dan tambahkan dua complete task examples pada profile berbeda.
 - [ ] Implementasikan trace/outcome/evidence writer dengan redaction.

@@ -34,6 +34,12 @@ Status: **Accepted** = keputusan pengguna/inti; **Baseline** = keputusan kerja y
 | D-028 | Baseline | Detail Fase 5–7 adalah draft/deferred sampai Fase 0–4 terbukti. | Hindari membangun code evolution/training export sebelum vertical slice dan gate bekerja. |
 | D-029 | Accepted | Kode `node-full` tetap berada dalam isolated worker setelah automatic promotion. | Deployment menukar versioned worker bundle/pointer; tidak hot-load ke proses Pi. |
 | D-030 | Accepted | Tidak ada silent fallback dari sandbox-enabled ke host atau remote unsandboxed execution. | Unsupported/gagal menghasilkan blocked/unverified, bukan eksekusi berisiko diam-diam. |
+| D-031 | Accepted | Tiga konteks eksekusi: `production`, `evaluation`, `evolution`. Approval/sandbox policy `EXECUTION.md` berlaku pada `evaluation`/`evolution`; sesi `production` mengikuti izin Pi pengguna dan tool guard. | Sesi produksi boleh terhubung ke proses di mesin host tanpa approval per command; tidak ada klaim isolasi; trace tetap direkam. |
+| D-032 | Accepted | Power pre-check, pemisahan klaim (targeted vs non-inferiority vs broad), dan kelas bukti R/D/G; margin berasal dari power dan ceiling kelas, bukan konstanta global. | Menggantikan default +5/−2 poin yang tidak dapat dicapai pada 20–40 family. `underpowered` → cycle tidak dimulai dan heldout budget tidak dipakai. |
+| D-033 | Accepted | Suite security test digating per autonomy level, bukan syarat vertical slice. | L0–L2 cukup unit test dasar; L3+ menambah suite sesuai `PLAN.md` §3.1; L5 menuntut acceptance backend penuh. |
+| D-034 | Baseline | Panggilan LLM berasal dari runtime Pi di sisi host dengan konfigurasi provider pengguna; worker kandidat tidak menerima credential. Gateway model adalah hardening yang ditunda. | Budget token/biaya per-run tetap ditegakkan runner; evaluasi dapat berjalan tanpa komponen baru. |
+| D-035 | Baseline | `control/config/protected-defaults.json` adalah sumber tunggal nilai default ber-ID; dokumen merujuk ID, tidak menyalin angka. | Mengurangi drift antar dokumen; mencakup `EV-*` (EVALUATION) dan `OP-*` (OPERATIONS). |
+| D-036 | Accepted | `maxModelCostPerCycle = null` berarti tanpa batas biaya model per cycle (keputusan owner). | Estimator melaporkan biaya tetapi tidak memblokir; batas non-moneter (run, wall time, worker, kandidat/minggu, heldout budget) tetap berlaku; alarm overrun non-blocking; evolver tidak dapat mengubah nilai. |
 
 ## Alternatif yang ditolak sebagai default
 

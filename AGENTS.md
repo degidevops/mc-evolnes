@@ -75,7 +75,7 @@ Sebelum mengubah implementasi, baca:
 - Storage operasional berada di belakang interface; jangan menyebarkan query SQLite ke seluruh kode.
 - Portable skill menggunakan direktori dengan `SKILL.md`; script skill mengikuti `node-full` execution policy.
 - Dependensi baru membutuhkan alasan, supply-chain risk, dan alternatif yang dicatat.
-- Perubahan default pada `EVALUATION.md`/`OPERATIONS.md` membutuhkan kalibrasi atau label `initial-default`.
+- Perubahan default pada `EVALUATION.md`/`OPERATIONS.md` membutuhkan kalibrasi atau label `initial-default`. Nilai default ber-ID berada di `control/config/protected-defaults.json`; dokumen merujuk ID, jangan menyalin angka.
 - Jangan menambahkan license/copyright grant tanpa keputusan pemilik project.
 
 ## Test yang diharapkan

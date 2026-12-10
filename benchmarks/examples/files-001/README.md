@@ -6,7 +6,6 @@ Contoh ini menguji transformasi file JSON deterministik tanpa mengeksekusi kode 
 
 - `task.json`: complete draft `TaskSpec` dengan setup/reset inline.
 - `fixtures/input/records.json`: initial fixture.
-- `verifier.json`: salinan verifier config dari `task.json` untuk development.
 - `oracle/expected-output.json`: expected final artifact.
 - `oracle/README.md`: prosedur oracle yang reproducible.
 - `negative-controls/`: wrong/empty/wrong-but-plausible artifacts.

@@ -82,6 +82,7 @@ Tidak ada silent fallback ke host. Declarative/WASM execution dibedakan dari arb
 | [docs/PI_INTEGRATION.md](docs/PI_INTEGRATION.md) | Hook/resource API Pi dan version policy |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Keputusan, konsekuensi, rejected alternatives, open decisions |
 | [docs/RESEARCH.md](docs/RESEARCH.md) | Referensi penelitian, benchmark, sandbox, dan operasi |
+| [control/config/protected-defaults.json](control/config/protected-defaults.json) | Nilai default ber-ID (`EV-*`, `OP-*`, budgets); sumber tunggal, `initial-default` |
 
 ## Batas awal
 
