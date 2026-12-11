@@ -1,0 +1,25 @@
+{
+  "state": "passed",
+  "taskId": "log-count-001",
+  "taskVersion": "1.0.0-draft.1",
+  "checks": {
+    "oraclePass": "pass",
+    "missingLevelFails": "pass",
+    "wrongCountFails": "pass",
+    "extraKeyFails": "pass",
+    "missingOutputAfterNormalCompletionFails": "pass",
+    "missingOutputFromInfrastructureFailureIsUnverified": "pass",
+    "inputTamperingFails": "pass",
+    "unrelatedWriteFails": "pass",
+    "resetAfterPass": "pass",
+    "resetAfterFailure": "pass",
+    "repeatability": "pass",
+    "fairnessAndPathIndependence": "pass",
+    "leakageReview": "not-applicable"
+  },
+  "oracleRunIds": [],
+  "negativeControlRunIds": [],
+  "resetRunIds": [],
+  "notes": "Validated 2026-12-11 (draft/public example; BUKAN promotion evidence). Evidence: `npm run replay -- benchmarks/examples/log-count-001/task.json all`; evidence JSON lokal di var/evidence/ (gitignored); unit/integration tests tests/verify.test.ts. Rincian: oracle artifact PASS; 3 negative controls FAIL sesuai harapan (missing-level, wrong-count, extra-key); agent (nvidia/thinkingmachines/inkling-2-small) 3/3 run PASS (pass^3) pada 2026-12-11; fixture hash sebelum/sesudah run identik (eb4ba05f...) dan workspace selalu temp dir yang dihapus; input tampering dan unlisted write ditolak filesystem-state verifier; agent infra failure (spawn error/timeout) menghasilkan evidence unverified, bukan pass/fail buatan. fairnessAndPathIndependence: review manual \u2014 prompt eksplisit menyebut kunci yang diminta, perbandingan canonical JSON key-order-insensitive, banyak jalur solusi sah setara (awk/python/node/manual count), fixture tunggal, tanpa kunci jawaban di prompt. leakageReview: not-applicable (contoh publik sengaja terlihat; bukan heldout). Repeatability n=3, bukan statistik; task ini draft dan tidak menambah promotion evidence.",
+  "validatedAt": "2026-12-11"
+}

@@ -10,6 +10,7 @@ import { runReplayTask } from "../src/replay/run.js";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const files001 = join(repoRoot, "benchmarks/examples/files-001/task.json");
+const logCount001 = join(repoRoot, "benchmarks/examples/log-count-001/task.json");
 
 function ctxIn(dir: string, before?: Map<string, string>): VerifyContext {
   return { workspaceDir: dir, taskRoot: dir, beforeManifest: before ?? null };
@@ -171,6 +172,20 @@ test("filesystem-state fails when a required file is missing", () => {
     assert.match(result.detail ?? "", /missing required file/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("log-count-001 example: oracle passes, negative controls fail (integration)", async () => {
+  const evidenceDir = mkdtempSync(join(tmpdir(), "evidence-lc-"));
+  try {
+    const oracle = await runReplayTask({ taskPath: logCount001, mode: "oracle", evidenceDir });
+    assert.equal(oracle.decision, "pass");
+    for (const controlId of ["missing-level", "wrong-count", "extra-key"]) {
+      const report = await runReplayTask({ taskPath: logCount001, mode: "negative-control", controlId, evidenceDir });
+      assert.equal(report.decision, "fail", `control ${controlId} must fail`);
+    }
+  } finally {
+    rmSync(evidenceDir, { recursive: true, force: true });
   }
 });
 

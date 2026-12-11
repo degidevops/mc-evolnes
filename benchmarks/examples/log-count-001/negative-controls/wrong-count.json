@@ -1,0 +1,8 @@
+{
+  "totalLines": 6,
+  "byLevel": {
+    "INFO": 4,
+    "WARN": 1,
+    "ERROR": 2
+  }
+}

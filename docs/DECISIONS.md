@@ -53,6 +53,8 @@ Status: **Accepted** = keputusan pengguna/inti; **Baseline** = keputusan kerja y
 
 | D-045 | Accepted | files-001 (draft publik) tervalidasi 2026-12-11: `validation.json` state `passed` dengan semua check pass/not-applicable. Repeatability n=3 (3/3 pass, model: nvidia/thinkingmachines/inkling-2-small); oracle pass; 3 negative controls fail sesuai harapan; infra failure path → outcome `unverified` (bukan pass/fail buatan); fixture hash identik sebelum/sesudah; fairness review manual (canonical-JSON comparison, key-order independent). Verifier dijalankan pasca-exit agent, di luar kendali agent. Batasan: ini contoh publik terlihat (bukan heldout), n kecil, BUKAN bukti promotion; evidence files di var/evidence/ (gitignored) — reproduksi via `npm run replay`. | Contoh task tervalidasi penuh pertama; membuktikan loop trace→replay→verifier end-to-end. Task berikutnya harus mempertahankan standar yang sama. |
 
+| D-046 | Accepted | Contoh draft kedua `log-count-001` (domain `data`) tervalidasi penuh 2026-12-11 dengan standar yang sama dengan files-001: oracle pass; 3 negative controls fail (missing-level/wrong-count/extra-key); repeatability 3/3 (inkling-2-small); tamper/unlisted-write ditolak; infra failure → unverified; fixture hash identik; `validation.json` state `passed` dengan `leakageReview: not-applicable`. Bukti n=2 task draft — masih jauh dari seed portfolio 60 tugas; belum ada heldout, belum ada baseline berulang, bukan promotion evidence. | Membuktikan pola validasi repetisibel lintas domain (files→data); task berikutnya tinggal mengikuti template yang sama. |
+
 ## Alternatif yang ditolak sebagai default
 
 - Satu champion global untuk semua domain: menyembunyikan specialist trade-offs dan cross-domain regression.
