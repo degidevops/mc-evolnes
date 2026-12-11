@@ -1,0 +1,204 @@
+/**
+ * Replay runner: jalankan task dari initial state, verifikasi hasilnya.
+ *
+ * Replay BUKAN optimasi/evaluasi kandidat; ini mekanisme validasi bahwa sebuah
+ * task dapat dijalankan ulang dari fixture awal dan dinilai deterministik oleh
+ * verifier. Hasilnya berupa evidence report di var/evidence/, bukan klaim
+ * promosi.
+ */
+import { spawn } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { runVerifier, flattenChecks, snapshotWorkspace, type CheckResult } from "../verify/verifiers.js";
+import { loadTaskSpec, type TaskSpec } from "./task.js";
+import { prepareWorkspace } from "./workspace.js";
+import { mkdirSync as _mkdirSync, writeFileSync as _writeFileSync } from "node:fs";
+
+function writeArtifact(root: string, relPath: string, content: Buffer): void {
+  const dest = join(root, relPath);
+  if (!resolve(dest).startsWith(resolve(root) + sep)) throw new Error(`artifact path escapes workspace: ${relPath}`);
+  _mkdirSync(join(dest, ".."), { recursive: true });
+  _writeFileSync(dest, content);
+}
+
+export type ReplayMode = "agent" | "oracle" | "negative-control";
+
+export interface ReplayOptions {
+  taskPath: string;
+  mode: ReplayMode;
+  /** Model untuk mode agent; wajib untuk mode agent. */
+  model?: string;
+  /** Path ke extension yang di-load untuk sesi agent. */
+  extensionPath?: string;
+  /** Direktori output evidence; default <cwd>/var/evidence. */
+  evidenceDir?: string;
+  /** Pertahankan workspace (debug); default false. */
+  keepWorkspace?: boolean;
+  /** Batas output agent yang disimpan di report (byte). */
+  maxOutputBytes?: number;
+  /** negative-control: id kontrol yang dijalankan (default: pemanggil iterasi). */
+  controlId?: string;
+}
+
+export interface EvidenceReport {
+  schemaVersion: "1";
+  kind: "replay-verification";
+  mode: ReplayMode;
+  taskId: string;
+  taskVersion: string;
+  taskRoot: string;
+  startedAt: string;
+  endedAt: string;
+  model?: string;
+  workspaceKept: boolean;
+  agent?: {
+    exitCode: number | null;
+    durationMs: number;
+    stdoutTail: string;
+    stderrTail: string;
+    timedOut: boolean;
+  };
+  checks: CheckResult[];
+  decision: "pass" | "fail" | "unverified";
+  notes: string[];
+}
+
+const REPO_ROOT = resolve(fileURLToPath(new URL("../..", import.meta.url)));
+
+function tail(buf: string, maxBytes: number): string {
+  const b = Buffer.from(buf, "utf8");
+  return b.length <= maxBytes ? buf : b.subarray(b.length - maxBytes).toString("utf8");
+}
+
+interface AgentOutcome {
+  exitCode: number | null;
+  durationMs: number;
+  stdout: string;
+  stderr: string;
+  timedOut: boolean;
+}
+
+function runAgent(task: TaskSpec, workspaceDir: string, opts: ReplayOptions): Promise<AgentOutcome> {
+  return new Promise((resolvePromise, reject) => {
+    const timeoutMs = (task.budget?.maxWallTimeSeconds ?? 120) * 1000;
+    const args = [
+      "-p", task.prompt,
+      "--model", opts.model ?? "nvidia/thinkingmachines/inkling-2-small",
+      "--approve",
+    ];
+    if (opts.extensionPath) args.push("-e", opts.extensionPath);
+    const child = spawn("pi", args, {
+      cwd: workspaceDir,
+      env: { ...process.env, MC_EVOLNES_TRACE_DIR: join(REPO_ROOT, "var", "traces") },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stdout = "";
+    let stderr = "";
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill("SIGTERM");
+    }, timeoutMs);
+    child.stdout.on("data", (chunk: Buffer) => { stdout += chunk.toString("utf8"); });
+    child.stderr.on("data", (chunk: Buffer) => { stderr += chunk.toString("utf8"); });
+    child.on("error", (err) => { clearTimeout(timer); reject(err); });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      resolvePromise({ exitCode: code, durationMs: 0, stdout, stderr, timedOut });
+    });
+  });
+}
+
+function evidenceDirFor(opts: ReplayOptions): string {
+  return opts.evidenceDir ?? join(process.cwd(), "var", "evidence");
+}
+
+export async function runReplayTask(opts: ReplayOptions): Promise<EvidenceReport> {
+  const startedAt = new Date().toISOString();
+  const task = loadTaskSpec(opts.taskPath);
+  const notes: string[] = [];
+  const maxOutput = opts.maxOutputBytes ?? 8192;
+
+  const taskRaw = task as unknown as {
+    expectedOutcome?: { artifact?: string };
+    oracleRef?: { artifactRef?: string };
+    negativeControls?: Array<{ id: string; artifactRef: string; expectedStatus: string }>;
+  };
+  const artifactRel = taskRaw.expectedOutcome?.artifact;
+  if (!artifactRel) throw new Error("task.json missing expectedOutcome.artifact");
+
+  // Fase 1: workspace hanya berisi fixture. Snapshot = "sebelum".
+  const ws = prepareWorkspace(task);
+  const beforeManifest = snapshotWorkspace(ws.root);
+
+  if (opts.mode === "oracle") {
+    const ref = taskRaw.oracleRef?.artifactRef;
+    if (!ref) throw new Error("task.json missing oracleRef.artifactRef");
+    writeArtifact(ws.root, artifactRel, readFileSync(join(task.taskRoot, ref)));
+  } else if (opts.mode === "negative-control") {
+    const controlId = opts.controlId;
+    const control = taskRaw.negativeControls?.find((c) => !controlId || c.id === controlId);
+    if (!control) {
+      ws.cleanup();
+      throw new Error(`negative control not found${controlId ? `: ${controlId}` : ""}`);
+    }
+    notes.push(`negative control: ${control.id}`);
+    writeArtifact(ws.root, artifactRel, readFileSync(join(task.taskRoot, control.artifactRef)));
+  }
+
+  let agent: AgentOutcome | undefined;
+  const agentStart = Date.now();
+  if (opts.mode === "agent") {
+    try {
+      agent = await runAgent(task, ws.root, opts);
+      agent.durationMs = Date.now() - agentStart;
+    } catch (err) {
+      agent = { exitCode: null, durationMs: Date.now() - agentStart, stdout: "", stderr: String(err), timedOut: false };
+      notes.push(`agent failed to spawn: ${(err as Error).message}`);
+    }
+  }
+
+  const ctx = {
+    workspaceDir: ws.root,
+    taskRoot: task.taskRoot,
+    beforeManifest,
+  };
+  const verifierSpec = task.verifier as unknown as Parameters<typeof runVerifier>[0];
+  const verdict = runVerifier(verifierSpec, ctx);
+  const checks = flattenChecks(verifierSpec, ctx);
+  const decision: EvidenceReport["decision"] = verdict.status;
+
+  const report: EvidenceReport = {
+    schemaVersion: "1",
+    kind: "replay-verification",
+    mode: opts.mode,
+    taskId: task.id,
+    taskVersion: task.version,
+    taskRoot: task.taskRoot,
+    startedAt,
+    endedAt: new Date().toISOString(),
+    model: opts.mode === "agent" ? opts.model : undefined,
+    workspaceKept: Boolean(opts.keepWorkspace),
+    agent: agent
+      ? {
+          exitCode: agent.exitCode,
+          durationMs: agent.durationMs,
+          stdoutTail: tail(agent.stdout, maxOutput),
+          stderrTail: tail(agent.stderr, maxOutput),
+          timedOut: agent.timedOut,
+        }
+      : undefined,
+    checks,
+    decision,
+    notes,
+  };
+
+  const outDir = evidenceDirFor(opts);
+  mkdirSync(outDir, { recursive: true });
+  const stamp = startedAt.replace(/[:.]/g, "-");
+  writeFileSync(join(outDir, `${task.id}-${opts.mode}-${stamp}.json`), JSON.stringify(report, null, 2));
+
+  if (!opts.keepWorkspace) ws.cleanup();
+  return report;
+}

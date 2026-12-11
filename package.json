@@ -13,7 +13,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "npm run build && node --test dist/tests/",
-    "smoke": "node scripts/smoke-extension.mjs"
+    "smoke": "node scripts/smoke-extension.mjs",
+    "replay": "npm run build && node dist/src/cli/replay-task.js"
   },
   "devDependencies": {
     "@earendil-works/pi-coding-agent": "1.9.1",

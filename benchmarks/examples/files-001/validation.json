@@ -3,10 +3,10 @@
   "taskId": "files-001",
   "taskVersion": "1.0.0-draft.1",
   "checks": {
-    "oraclePass": "not-run",
-    "emptyObjectFails": "not-run",
-    "wrongTotalFails": "not-run",
-    "wrongButPlausibleFails": "not-run",
+    "oraclePass": "pass",
+    "emptyObjectFails": "pass",
+    "wrongTotalFails": "pass",
+    "wrongButPlausibleFails": "pass",
     "missingOutputAfterNormalCompletionFails": "not-run",
     "missingOutputFromInfrastructureFailureIsUnverified": "not-run",
     "inputTamperingFails": "not-run",
@@ -20,5 +20,5 @@
   "oracleRunIds": [],
   "negativeControlRunIds": [],
   "resetRunIds": [],
-  "notes": "Static authoring consistency may be checked without changing this validation state. A normally completed run with no required output fails; an infrastructure failure that prevents artifact collection is unverified. No verifier implementation or execution evidence exists yet."
+  "notes": "Partial validation 2026-12-11: oracle artifact PASS, semua negative control gagal sesuai harapan (tooling: npm run replay -- benchmarks/examples/files-001/task.json all). Evidence lokal di var/evidence/ (gitignored); reproduksi dengan perintah tersebut. Check lain belum dijalankan; state tetap not-run. Tidak ada klaim promotion eligibility; file ini draft publik untuk pengembangan."
 }

@@ -4,7 +4,7 @@ Dokumen ini berlaku untuk seluruh repository. Ikuti instruksi pengguna dan dokum
 
 ## Status repository
 
-Saat ini repository berisi **spesifikasi, draft benchmark examples, scaffold Fase 0, dan trace Fase 1** (extension + `src/trace/`: RunEnvelope/TraceEvent/outcome `unverified`, redaction, append-only store di `var/traces/`; belum ada verifier, benchmark runner, storage backend selain file, atau sandbox backend). Jangan menganggap command, schema, storage backend, sandbox, atau API tersedia sebelum ada kode dan test yang membuktikannya. Jangan mengubah `not-run` menjadi `passed` tanpa evidence.
+Saat ini repository berisi **spesifikasi, draft benchmark examples, scaffold Fase 0, trace Fase 1, dan replay verifier Fase 2 (subset)**: `src/verify/` (exact-match canonical JSON, filesystem-state via manifest hash, composite all-critical-pass), `src/replay/` + CLI `src/cli/replay-task.ts` (mode oracle/controls/agent; evidence di `var/evidence/`). Replay task `files-001` end-to-end terbukti (oracle pass, negative controls fail, 1 run agent lulus) — tetapi belum ada verifier lain, validasi penuh (reset/repeatability/fairness), promotion eligibility, storage backend selain file, atau sandbox backend. Jangan menganggap command, schema, storage backend, sandbox, atau API tersedia sebelum ada kode dan test yang membuktikannya. Jangan mengubah `not-run` menjadi `passed` tanpa evidence.
 
 Sebelum mengubah implementasi, baca:
 

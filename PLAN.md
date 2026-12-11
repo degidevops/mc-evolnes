@@ -4,7 +4,7 @@
 
 Membangun extension Pi yang meningkatkan harness agent umum secara terukur, membawa pembelajaran lintas project, dan pada fase lanjut mengevolusikan kode non-protected dengan execution controls yang sesuai.
 
-**Status sekarang: Fase 0 selesai (scaffold + protected boundary + tests) dan Fase 1 dimulai (trace capture di extension; outcome selalu `unverified`). Belum ada verifier, benchmark runner, replay, atau hasil eksperimen; jangan menganggap capability selain yang terbukti oleh test tersedia.** Contoh benchmark di repository adalah draft publik, bukan active evaluation set.
+**Status sekarang: Fase 0 selesai (scaffold + protected boundary + tests); Fase 1 trace capture terbukti pada sesi Pi nyata; Fase 2 dimulai — verifier deterministic + replay runner ada dan `files-001` terverifikasi end-to-end (oracle pass, negative controls fail, 1 run agent lulus; evidence lokal di `var/evidence/`). Belum ada validasi task penuh, benchmark runner lengkap, atau hasil eksperimen; jangan menganggap capability selain yang terbukti oleh test tersedia.** Contoh benchmark di repository adalah draft publik, bukan active evaluation set.
 
 ### North-star outcome
 

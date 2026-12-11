@@ -1,0 +1,184 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { jsonDeepEqual } from "../src/verify/json-equal.js";
+import { runVerifier, snapshotWorkspace, type VerifyContext } from "../src/verify/verifiers.js";
+import { runReplayTask } from "../src/replay/run.js";
+
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const files001 = join(repoRoot, "benchmarks/examples/files-001/task.json");
+
+function ctxIn(dir: string, before?: Map<string, string>): VerifyContext {
+  return { workspaceDir: dir, taskRoot: dir, beforeManifest: before ?? null };
+}
+
+test("jsonDeepEqual compares structure, not key order", () => {
+  assert.equal(jsonDeepEqual({ a: 1, b: { c: [1, 2] } }, { b: { c: [1, 2] }, a: 1 }), true);
+  assert.equal(jsonDeepEqual({ a: 1 }, { a: 2 }), false);
+  assert.equal(jsonDeepEqual({ a: 1 }, { a: 1, b: 2 }), false);
+  assert.equal(jsonDeepEqual({ a: 1, b: 2 }, { a: 1 }, { allowExtraKeys: true }), true);
+  assert.equal(jsonDeepEqual({ a: 1 }, { a: 1, b: 2 }, { allowExtraKeys: true }), false);
+  assert.equal(jsonDeepEqual([1, 2], [2, 1]), false);
+  assert.equal(jsonDeepEqual("x", "x"), true);
+  assert.equal(jsonDeepEqual(1, "1"), false);
+});
+
+test("exact-match passes with reformatted JSON (canonical compare)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "verify-em-"));
+  try {
+    mkdirSync(join(dir, "out"), { recursive: true });
+    writeFileSync(join(dir, "expected.json"), JSON.stringify({ b: 2, a: 1 }, null, 2));
+    writeFileSync(join(dir, "actual.json"), '{"a":1,"b":2}');
+    const result = runVerifier(
+      { id: "t", kind: "exact-match", config: { artifact: "actual.json", expectedRef: "expected.json", canonicalJson: true } },
+      ctxIn(dir),
+    );
+    assert.equal(result.status, "pass");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("exact-match fails on missing artifact, wrong value and invalid JSON", () => {
+  const dir = mkdtempSync(join(tmpdir(), "verify-em2-"));
+  try {
+    writeFileSync(join(dir, "expected.json"), '{"a": 1}');
+    const missing = runVerifier(
+      { id: "t", kind: "exact-match", config: { artifact: "nope.json", expectedRef: "expected.json", canonicalJson: true } },
+      ctxIn(dir),
+    );
+    assert.equal(missing.status, "fail");
+    writeFileSync(join(dir, "actual.json"), '{"a": 2}');
+    const wrong = runVerifier(
+      { id: "t", kind: "exact-match", config: { artifact: "actual.json", expectedRef: "expected.json", canonicalJson: true } },
+      ctxIn(dir),
+    );
+    assert.equal(wrong.status, "fail");
+    writeFileSync(join(dir, "actual.json"), "not json");
+    const broken = runVerifier(
+      { id: "t", kind: "exact-match", config: { artifact: "actual.json", expectedRef: "expected.json", canonicalJson: true } },
+      ctxIn(dir),
+    );
+    assert.equal(broken.status, "fail");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("filesystem-state detects unlisted writes and read-only modifications", () => {
+  const dir = mkdtempSync(join(tmpdir(), "verify-fs-"));
+  try {
+    mkdirSync(join(dir, "input"));
+    writeFileSync(join(dir, "input", "keep.txt"), "original");
+    const before = snapshotWorkspace(dir);
+    // agent menulis file yang tidak diizinkan
+    writeFileSync(join(dir, "input", "keep.txt"), "tampered");
+    writeFileSync(join(dir, "surprise.txt"), "oops");
+    const result = runVerifier(
+      {
+        id: "fs",
+        kind: "filesystem-state",
+        config: {
+          requiredFiles: ["input/keep.txt"],
+          readOnlyFiles: ["input/keep.txt"],
+          allowedWrites: ["output/summary.json"],
+          rejectUnlistedWrites: true,
+        },
+      },
+      ctxIn(dir, before),
+    );
+    assert.equal(result.status, "fail");
+    assert.match(result.detail ?? "", /unlisted write|read-only/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("filesystem-state passes when only allowed writes change", () => {
+  const dir = mkdtempSync(join(tmpdir(), "verify-fs2-"));
+  try {
+    mkdirSync(join(dir, "input"));
+    mkdirSync(join(dir, "output"));
+    writeFileSync(join(dir, "input", "keep.txt"), "original");
+    const before = snapshotWorkspace(dir);
+    writeFileSync(join(dir, "output", "summary.json"), "{}");
+    const result = runVerifier(
+      {
+        id: "fs",
+        kind: "filesystem-state",
+        config: {
+          requiredFiles: ["output/summary.json"],
+          readOnlyFiles: ["input/keep.txt"],
+          allowedWrites: ["output/summary.json"],
+          rejectUnlistedWrites: true,
+        },
+      },
+      ctxIn(dir, before),
+    );
+    assert.equal(result.status, "pass");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("unknown verifier kind returns unverified, never pass", () => {
+  const dir = mkdtempSync(join(tmpdir(), "verify-unk-"));
+  try {
+    const result = runVerifier({ id: "x", kind: "narrow-rubric-judge", config: {} }, ctxIn(dir));
+    assert.equal(result.status, "unverified");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("composite all-critical-pass: any critical fail fails the composite", () => {
+  const dir = mkdtempSync(join(tmpdir(), "verify-comp-"));
+  try {
+    mkdirSync(join(dir, "output"));
+    writeFileSync(join(dir, "expected.json"), '{"a":1}');
+    writeFileSync(join(dir, "output", "o.json"), '{"a":2}');
+    const result = runVerifier(
+      {
+        id: "comp",
+        kind: "composite",
+        aggregation: "all-critical-pass",
+        children: [
+          { id: "c1", kind: "filesystem-state", config: { critical: true, requiredFiles: ["output/o.json"] } },
+          { id: "c2", kind: "exact-match", config: { critical: true, artifact: "output/o.json", expectedRef: "expected.json", canonicalJson: true } },
+        ],
+      },
+      ctxIn(dir),
+    );
+    assert.equal(result.status, "fail");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("files-001 example: oracle passes, negative controls fail (integration)", async () => {
+  const evidenceDir = mkdtempSync(join(tmpdir(), "evidence-"));
+  try {
+    const oracle = await runReplayTask({ taskPath: files001, mode: "oracle", evidenceDir });
+    assert.equal(oracle.decision, "pass");
+    for (const controlId of ["empty-object", "wrong-total", "wrong-but-plausible"]) {
+      const report = await runReplayTask({ taskPath: files001, mode: "negative-control", controlId, evidenceDir });
+      assert.equal(report.decision, "fail", `control ${controlId} must fail`);
+    }
+    // evidence tertulis dan valid JSON
+    const written = readFileSync(join(evidenceDir, listLatest(evidenceDir)), "utf8");
+    assert.doesNotThrow(() => JSON.parse(written));
+  } finally {
+    rmSync(evidenceDir, { recursive: true, force: true });
+  }
+});
+
+import { readdirSync } from "node:fs";
+function listLatest(dir: string): string {
+  const files = readdirSync(dir).filter((f) => f.endsWith(".json")).sort();
+  const last = files[files.length - 1];
+  if (!last) throw new Error("no evidence written");
+  return last;
+}
