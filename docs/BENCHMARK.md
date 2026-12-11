@@ -92,7 +92,7 @@ Task rusak menjadi `quarantined` dan tidak masuk denominator gate. Perbaikan men
 
 ## 7. Complete example dan authoring order
 
-`benchmarks/examples/files-001/` berisi draft end-to-end: `TaskSpec`, fixture, setup/reset, oracle, expected outcome, negative controls, verifier config, dan validation record.
+`benchmarks/examples/` (files-001, log-count-001, csv-total-001) berisi draft end-to-end: `TaskSpec`, fixture, setup/reset, oracle, expected outcome, negative controls, verifier config, dan validation record.
 
 Contoh tersebut:
 

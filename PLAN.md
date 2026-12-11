@@ -4,7 +4,7 @@
 
 Membangun extension Pi yang meningkatkan harness agent umum secara terukur, membawa pembelajaran lintas project, dan pada fase lanjut mengevolusikan kode non-protected dengan execution controls yang sesuai.
 
-**Status sekarang: Fase 0 selesai (scaffold + protected boundary + tests); Fase 1 trace capture terbukti pada sesi Pi nyata; Fase 2 dimulai — verifier deterministic + replay runner ada; `files-001` dan `log-count-001` (contoh draft publik) tervalidasi penuh (oracle pass, negative controls fail, 3/3 run agent lulus, `validation.json` passed). Belum ada validasi task penuh, benchmark runner lengkap, atau hasil eksperimen; jangan menganggap capability selain yang terbukti oleh test tersedia.** Contoh benchmark di repository adalah draft publik, bukan active evaluation set.
+**Status sekarang: Fase 0 selesai (scaffold + protected boundary + tests); Fase 1 trace capture terbukti pada sesi Pi nyata; Fase 2 dimulai — verifier deterministic + replay runner ada; `files-001`, `log-count-001`, dan `csv-total-001` (contoh draft publik) tervalidasi penuh (oracle pass, negative controls fail, 3/3 run agent lulus, `validation.json` passed). Baseline aggregate tooling ada (`src/report/baseline.ts`, `npm run baseline`; pass rate + Wilson CI 95% + durasi; BUKAN promotion evidence). Belum ada validasi task penuh, benchmark runner lengkap, atau hasil eksperimen; jangan menganggap capability selain yang terbukti oleh test tersedia.** Contoh benchmark di repository adalah draft publik, bukan active evaluation set.
 
 ### North-star outcome
 
@@ -244,7 +244,7 @@ satu deterministic filesystem/structured-data task tanpa process execution
   → rollback simulation
 ```
 
-`benchmarks/examples/files-001/` adalah pola draft untuk slice ini, tetapi belum menjadi validated task. Coding process-test slice berikutnya hanya berjalan dengan backend eligible atau explicit manual approval.
+`benchmarks/examples/files-001/` (dan `log-count-001`, `csv-total-001`) adalah pola draft untuk slice ini; ketiganya tervalidasi sebagai contoh publik tetapi belum menjadi active/benchmark task. Coding process-test slice berikutnya hanya berjalan dengan backend eligible atau explicit manual approval.
 
 Tidak ada auto-memory, global transfer, atau code mutation pada vertical slice pertama.
 
@@ -255,7 +255,7 @@ Tidak ada auto-memory, global transfer, atau code mutation pada vertical slice p
 - [ ] Implementasikan protected config, sandbox mode invariants, manifest, dan guard tests.
 - [ ] Implementasikan loader `control/config/protected-defaults.json` dan power pre-check (`EVALUATION.md` §4.1).
 - [ ] Buat capability matrix Pi/Node/WASM/native sandbox per OS/CPU.
-- [ ] Validasi `files-001` dan tambahkan dua complete task examples pada profile berbeda.
+- [x] Validasi `files-001` dan tambahkan dua complete task examples pada profile berbeda. (Selesai 2026-12-11: `files-001` domain `files`; `log-count-001` + `csv-total-001` domain `data`; semua draft publik, `validation.json` passed.)
 - [ ] Implementasikan trace/outcome/evidence writer dengan redaction.
 - [ ] Implementasikan satu production-session → replay conversion.
 - [ ] Jalankan vertical slice Fase 0–3 dalam recommendation-only mode.

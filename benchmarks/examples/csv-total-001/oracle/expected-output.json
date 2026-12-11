@@ -1,0 +1,9 @@
+{
+  "transactionCount": 6,
+  "totalAmountCents": 19750,
+  "byCategory": {
+    "books": 4000,
+    "food": 750,
+    "travel": 15000
+  }
+}

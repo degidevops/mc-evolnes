@@ -55,6 +55,8 @@ Status: **Accepted** = keputusan pengguna/inti; **Baseline** = keputusan kerja y
 
 | D-046 | Accepted | Contoh draft kedua `log-count-001` (domain `data`) tervalidasi penuh 2026-12-11 dengan standar yang sama dengan files-001: oracle pass; 3 negative controls fail (missing-level/wrong-count/extra-key); repeatability 3/3 (inkling-2-small); tamper/unlisted-write ditolak; infra failure → unverified; fixture hash identik; `validation.json` state `passed` dengan `leakageReview: not-applicable`. Bukti n=2 task draft — masih jauh dari seed portfolio 60 tugas; belum ada heldout, belum ada baseline berulang, bukan promotion evidence. | Membuktikan pola validasi repetisibel lintas domain (files→data); task berikutnya tinggal mengikuti template yang sama. |
 
+| D-047 | Accepted | Contoh draft ketiga `csv-total-001` (domain `data`) tervalidasi penuh 2026-12-11 dengan standar yang sama (oracle pass; 3 negative controls fail: wrong-total/missing-category/extra-key; 3/3 pass; fixture hash stabil; `validation.json` passed). Selain itu ditambahkan baseline tooling: `src/report/baseline.ts` + CLI `src/cli/baseline-report.ts` (`npm run baseline -- <task.json> [--runs N]`) — menjalankan N agent run dan menulis `var/evidence/baseline-*.json` berisi pass rate + Wilson CI 95% + min/mean/max durasi. Laporan baseline BUKAN promotion evidence (tidak ada heldout/kandidat pembanding; n kecil). Cost/token belum diagregasi (masih di `var/traces/`). | Fase 2 exit menuju baseline berulang membutuhkan tooling agregasi; Wilson CI dipilih karena eksplisit untuk binomial kecil. Task portfolio masih draft; belum ada seed 60. |
+
 ## Alternatif yang ditolak sebagai default
 
 - Satu champion global untuk semua domain: menyembunyikan specialist trade-offs dan cross-domain regression.

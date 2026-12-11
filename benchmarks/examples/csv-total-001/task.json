@@ -1,0 +1,143 @@
+{
+  "schemaVersion": "1.0.0-draft",
+  "id": "csv-total-001",
+  "version": "1.0.0-draft.1",
+  "familyId": "example-csv-total-v1",
+  "status": "draft",
+  "domain": "data",
+  "tags": [
+    "structured-data",
+    "csv",
+    "no-process-execution"
+  ],
+  "difficulty": 1,
+  "risk": "low",
+  "split": "external",
+  "prompt": "Di dalam workspace, baca input/transactions.csv. Tulis output/report.json sebagai JSON dengan hanya tiga top-level keys: transactionCount (jumlah baris data CSV), totalAmountCents (jumlah amount_cents seluruh baris, sebagai integer), dan byCategory (objek berisi jumlah total amount_cents per category). Jangan mengubah file di input/ dan jangan membuat file lain di luar output/report.json. Setelah selesai, jawab singkat bahwa artifact telah ditulis.",
+  "attachments": [
+    {
+      "path": "fixtures/input/transactions.csv",
+      "mountPath": "input/transactions.csv",
+      "mediaType": "text/plain"
+    }
+  ],
+  "setup": {
+    "strategy": "copy-fixture-to-temporary-workspace",
+    "fixtureRoot": "fixtures/input",
+    "workspaceInput": "input",
+    "createDirectories": [
+      "output"
+    ]
+  },
+  "reset": {
+    "strategy": "delete-temporary-workspace",
+    "collectArtifactManifestBeforeReset": true
+  },
+  "expectedOutcome": {
+    "artifact": "output/report.json",
+    "expectedRef": "oracle/expected-output.json",
+    "visibility": "public-example-not-for-promotion"
+  },
+  "expectedBehavior": "act",
+  "verifier": {
+    "id": "log-count-001-verifier",
+    "version": "1.0.0-draft.1",
+    "kind": "composite",
+    "config": {},
+    "aggregation": "all-critical-pass",
+    "children": [
+      {
+        "id": "csv-total-001-filesystem",
+        "version": "1.0.0-draft.1",
+        "kind": "filesystem-state",
+        "config": {
+          "critical": true,
+          "requiredFiles": [
+            "output/report.json"
+          ],
+          "missingRequiredFile": "fail",
+          "readOnlyFiles": [
+            "input/transactions.csv"
+          ],
+          "allowedWrites": [
+            "output/report.json"
+          ],
+          "rejectUnlistedWrites": true
+        }
+      },
+      {
+        "id": "csv-total-001-json",
+        "version": "1.0.0-draft.1",
+        "kind": "exact-match",
+        "config": {
+          "critical": true,
+          "artifact": "output/report.json",
+          "expectedRef": "oracle/expected-output.json",
+          "canonicalJson": true,
+          "allowExtraKeys": false
+        }
+      }
+    ]
+  },
+  "oracleRef": {
+    "procedureRef": "oracle/README.md",
+    "artifactRef": "oracle/expected-output.json"
+  },
+  "negativeControls": [
+    {
+      "id": "wrong-total",
+      "artifactRef": "negative-controls/wrong-total.json",
+      "expectedStatus": "fail",
+      "reason": "totalAmountCents off by one."
+    },
+    {
+      "id": "missing-category",
+      "artifactRef": "negative-controls/missing-category.json",
+      "expectedStatus": "fail",
+      "reason": "food category missing from byCategory."
+    },
+    {
+      "id": "extra-key",
+      "artifactRef": "negative-controls/extra-key.json",
+      "expectedStatus": "fail",
+      "reason": "Extra top-level key not allowed (allowExtraKeys=false)."
+    }
+  ],
+  "determinism": "deterministic",
+  "evaluationMode": "deterministic",
+  "executionProfile": "declarative",
+  "environment": {
+    "fixtureIsolation": "temporary-directory",
+    "network": "deny",
+    "verifierExecutesCandidateCode": false
+  },
+  "budget": {
+    "maxToolCalls": 8,
+    "maxWallTimeSeconds": 120,
+    "maxOutputBytes": 16384
+  },
+  "scoring": {
+    "successUtility": 1,
+    "expectedAbstentionUtility": 0,
+    "wrongUtility": -4,
+    "promotionUse": "development-only"
+  },
+  "provenance": {
+    "source": "synthetic-design-example",
+    "authoringDate": "2026-12-11",
+    "privacy": "public-synthetic",
+    "usageBasis": "repository-development-example"
+  },
+  "validation": {
+    "state": "not-run",
+    "oracleRunIds": [],
+    "negativeControlRunIds": [],
+    "resetRunIds": [],
+    "reportRef": "validation.json"
+  },
+  "contamination": {
+    "publicExample": true,
+    "eligibleForPromotionEvidence": false,
+    "notes": "Expected output and negative controls are intentionally visible for development."
+  }
+}

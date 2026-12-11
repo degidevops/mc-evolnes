@@ -9,7 +9,7 @@ Contoh ini menguji transformasi file JSON deterministik tanpa mengeksekusi kode 
 - `oracle/expected-output.json`: expected final artifact.
 - `oracle/README.md`: prosedur oracle yang reproducible.
 - `negative-controls/`: wrong/empty/wrong-but-plausible artifacts.
-- `validation.json`: seluruh validasi masih `not-run`.
+- `validation.json`: validation.json berisi hasil validasi jujur (state `passed` per 2026-12-11).
 
 ## Aturan
 

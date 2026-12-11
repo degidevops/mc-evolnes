@@ -238,3 +238,43 @@ function listLatest(dir: string): string {
   if (!last) throw new Error("no evidence written");
   return last;
 }
+
+test("wilsonInterval: 3/3 pass has wide but sub-1 upper bound", async () => {
+  const { wilsonInterval } = await import("../src/report/baseline.js");
+  const [lo, hi] = wilsonInterval(3, 3);
+  assert.ok(lo > 0.3 && lo < 0.5, `lo=${lo}`);
+  assert.equal(hi, 1);
+});
+
+test("wilsonInterval: 0/n lower bound is 0", async () => {
+  const { wilsonInterval } = await import("../src/report/baseline.js");
+  const [lo, hi] = wilsonInterval(0, 5);
+  assert.equal(lo, 0);
+  assert.ok(hi > 0 && hi < 0.6, `hi=${hi}`);
+});
+
+test("summarizeBaseline aggregates decisions and durations", async () => {
+  const { summarizeBaseline } = await import("../src/report/baseline.js");
+  const mk = (decision: "pass" | "fail" | "unverified", durationMs: number) => ({
+    schemaVersion: "1" as const,
+    kind: "replay-verification" as const,
+    mode: "agent" as const,
+    taskId: "demo-001",
+    taskVersion: "1.0.0-draft.1",
+    taskRoot: ".",
+    startedAt: "2026-12-11T00:00:00.000Z",
+    endedAt: "2026-12-11T00:00:01.000Z",
+    workspaceKept: false,
+    agent: { exitCode: 0, durationMs, stdoutTail: "", stderrTail: "", timedOut: false },
+    checks: [],
+    decision,
+    notes: [],
+  });
+  const report = summarizeBaseline([mk("pass", 100), mk("pass", 200), mk("unverified", 300)], "model-x");
+  assert.equal(report.runs, 3);
+  assert.deepEqual(report.decisions, { pass: 2, fail: 0, unverified: 1 });
+  assert.equal(report.passRate, 2 / 3);
+  assert.equal(report.durationMs.mean, 200);
+  assert.equal(report.durationMs.total, 600);
+  assert.throws(() => summarizeBaseline([], "m"));
+});
