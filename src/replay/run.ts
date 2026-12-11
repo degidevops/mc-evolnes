@@ -81,7 +81,8 @@ interface AgentOutcome {
 
 function runAgent(task: TaskSpec, workspaceDir: string, opts: ReplayOptions): Promise<AgentOutcome> {
   return new Promise((resolvePromise, reject) => {
-    const timeoutMs = (task.budget?.maxWallTimeSeconds ?? 120) * 1000;
+    const envTimeout = Number(process.env.MC_EVOLNES_AGENT_TIMEOUT_MS);
+    const timeoutMs = Number.isFinite(envTimeout) && envTimeout > 0 ? envTimeout : (task.budget?.maxWallTimeSeconds ?? 120) * 1000;
     const args = [
       "-p", task.prompt,
       "--model", opts.model ?? "nvidia/thinkingmachines/inkling-2-small",
@@ -167,7 +168,13 @@ export async function runReplayTask(opts: ReplayOptions): Promise<EvidenceReport
   const verifierSpec = task.verifier as unknown as Parameters<typeof runVerifier>[0];
   const verdict = runVerifier(verifierSpec, ctx);
   const checks = flattenChecks(verifierSpec, ctx);
-  const decision: EvidenceReport["decision"] = verdict.status;
+  let decision: EvidenceReport["decision"] = verdict.status;
+  if (agent && (agent.timedOut || agent.exitCode === null)) {
+    // Kegagalan infrastruktur (spawn error/timeout): artifact tidak dapat dinilai;
+    // outcome harus unverified, bukan pass/fail buatan.
+    decision = "unverified";
+    notes.push("agent infrastructure failure (spawn error or timeout); correctness not assessed");
+  }
 
   const report: EvidenceReport = {
     schemaVersion: "1",

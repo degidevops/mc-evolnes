@@ -158,6 +158,47 @@ test("composite all-critical-pass: any critical fail fails the composite", () =>
   }
 });
 
+
+test("filesystem-state fails when a required file is missing", () => {
+  const dir = mkdtempSync(join(tmpdir(), "verify-missing-"));
+  try {
+    mkdirSync(join(dir, "output"));
+    const result = runVerifier(
+      { id: "fs", kind: "filesystem-state", config: { requiredFiles: ["output/summary.json"], missingRequiredFile: "fail" } },
+      ctxIn(dir),
+    );
+    assert.equal(result.status, "fail");
+    assert.match(result.detail ?? "", /missing required file/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("agent infrastructure failure yields unverified, not fail", async () => {
+  const stubDir = mkdtempSync(join(tmpdir(), "pi-stub-"));
+  const evidence = mkdtempSync(join(tmpdir(), "evidence-stub-"));
+  try {
+    const { writeFileSync: wf, chmodSync } = await import("node:fs");
+    wf(join(stubDir, "pi"), "#!/bin/sh\nsleep 30\n");
+    chmodSync(join(stubDir, "pi"), 0o755);
+    const oldPath = process.env.PATH;
+    const oldTimeout = process.env.MC_EVOLNES_AGENT_TIMEOUT_MS;
+    process.env.PATH = `${stubDir}:${oldPath}`;
+    process.env.MC_EVOLNES_AGENT_TIMEOUT_MS = "500";
+    try {
+      const report = await runReplayTask({ taskPath: files001, mode: "agent", model: "stub", evidenceDir: evidence });
+      assert.equal(report.decision, "unverified");
+    } finally {
+      process.env.PATH = oldPath;
+      if (oldTimeout === undefined) delete process.env.MC_EVOLNES_AGENT_TIMEOUT_MS;
+      else process.env.MC_EVOLNES_AGENT_TIMEOUT_MS = oldTimeout;
+    }
+  } finally {
+    rmSync(stubDir, { recursive: true, force: true });
+    rmSync(evidence, { recursive: true, force: true });
+  }
+});
+
 test("files-001 example: oracle passes, negative controls fail (integration)", async () => {
   const evidenceDir = mkdtempSync(join(tmpdir(), "evidence-"));
   try {
