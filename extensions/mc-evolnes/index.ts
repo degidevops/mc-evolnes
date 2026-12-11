@@ -1,26 +1,71 @@
 /**
- * mc-evolnes — Fase 0 no-op extension.
+ * mc-evolnes — Fase 1 (trace) extension.
  *
- * Exit criterion (PLAN.md Fase 0): extension starts/reloads/shuts down
- * without changing the prompt or the tool set. Accordingly this extension
- * registers NO tools and NO commands, and never mutates the prompt.
+ * Exit criterion (PLAN.md Fase 1): trace per run tersimpan secara
+ * append-only di <cwd>/var/traces/<runId>/ (override via MC_EVOLNES_TRACE_DIR).
+ * Verifikasi belum ada: outcome ditandai "unverified" dan tidak ada
+ * auto-promotion; continuation guard tersedia tetapi belum dipakai.
  *
- * It does wire the Fase 0 guard in observe-and-block mode for file writes:
- * write/edit outside the workspace root or into protected segments are
- * blocked with a reason. This is defense in depth, not a sandbox.
+ * Yang tetap seperti Fase 0: extension mendaftarkan NOL tool dan NOL command,
+ * tidak mengubah prompt; satu-satunya side effect selain trace adalah tool-call
+ * guard (observe-and-block) untuk write/edit di luar workspace atau ke segmen
+ * terproteksi. Ini defense in depth, bukan sandbox.
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { resolve } from "node:path";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { basename, join, resolve } from "node:path";
 import { guardToolCall, DEFAULT_PROTECTED_SEGMENTS } from "../../src/protected/tool-call-guard.js";
+import { TraceRecorder, UNRESOLVED_HASHES } from "../../src/trace/recorder.js";
+
+function executionPolicyHash(cwd: string): string {
+  try {
+    const raw = readFileSync(join(cwd, "control", "config", "protected-defaults.json"));
+    return `sha256:${createHash("sha256").update(raw).digest("hex")}`;
+  } catch {
+    return `sha256:${createHash("sha256").update("mc-evolnes:execution-policy:unavailable").digest("hex")}`;
+  }
+}
+
+function extractUserText(content: unknown): string | undefined {
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    const parts = content
+      .map((p) => (p && typeof p === "object" && "text" in p ? String((p as { text?: unknown }).text ?? "") : ""))
+      .filter((s) => s.length > 0);
+    return parts.length > 0 ? parts.join("\n") : undefined;
+  }
+  return undefined;
+}
 
 export default function mcEvolnes(pi: ExtensionAPI) {
+  let recorder: TraceRecorder | undefined;
+
   pi.on("session_start", async (_event, ctx) => {
-    ctx.ui.setStatus("mc-evolnes", "fase-0 scaffold (no-op)");
+    const root = process.env["MC_EVOLNES_TRACE_DIR"] ?? join(resolve(ctx.cwd), "var", "traces");
+    recorder = new TraceRecorder({ rootDir: root });
+    const model = ctx.model
+      ? { provider: ctx.model.provider, model: ctx.model.id }
+      : { provider: "unknown", model: "unknown" };
+    recorder.beginRun({
+      sessionId: ctx.sessionManager.getSessionId(),
+      projectId: basename(resolve(ctx.cwd)),
+      domain: "general",
+      model,
+      sessionFile: ctx.sessionManager.getSessionFile(),
+      genomeHash: UNRESOLVED_HASHES.genome,
+      memorySnapshotHash: UNRESOLVED_HASHES.memorySnapshot,
+      executionPolicyHash: executionPolicyHash(resolve(ctx.cwd)),
+      budgets: {},
+    });
+    ctx.ui.setStatus("mc-evolnes", `fase-1 trace ${recorder.runId?.slice(0, 16) ?? "?"}`);
   });
 
   pi.on("session_shutdown", async () => {
-    // Nothing to release yet; required so later phases can register cleanup.
+    // agent_settled seharusnya sudah finalize; finalize() idempoten.
+    // Kalau sesi berakhir tanpa settle, tandai crash — jangan biarkan "running" selamanya.
+    recorder?.finalize("crash");
   });
 
   pi.on("tool_call", async (event) => {
@@ -30,8 +75,50 @@ export default function mcEvolnes(pi: ExtensionAPI) {
       { workspaceRoot: resolve(process.cwd()), protectedSegments: DEFAULT_PROTECTED_SEGMENTS },
     );
     if (decision.action === "block") {
+      recorder?.recordToolBlocked(event.toolName, event.toolCallId, decision.reason);
       return { block: true, reason: decision.reason };
     }
+    recorder?.recordToolCall(event.toolName, event.toolCallId, args);
     return undefined;
+  });
+
+  pi.on("tool_execution_end", async (event) => {
+    const e = event as { toolCallId: string; toolName: string; isError: boolean; durationMs?: number };
+    recorder?.recordToolExecutionEnd(e.toolName, e.toolCallId, Boolean(e.isError), e.durationMs);
+  });
+
+  pi.on("message_end", async (event) => {
+    const message = (event as { message?: Record<string, unknown> }).message;
+    if (!message || typeof message !== "object") return;
+    const role = message["role"];
+    if (role === "user") {
+      const text = extractUserText(message["content"]);
+      if (text) recorder?.recordPrompt(text);
+      return;
+    }
+    if (role === "assistant") {
+      const usage = message["usage"] as
+        | { totalTokens?: number; input?: number; output?: number; cacheRead?: number; cacheWrite?: number; cost?: { total?: number } }
+        | undefined;
+      recorder?.recordModelOutput(
+        usage
+          ? {
+              input: Number(usage.input ?? 0),
+              output: Number(usage.output ?? 0),
+              cacheRead: Number(usage.cacheRead ?? 0),
+              cacheWrite: Number(usage.cacheWrite ?? 0),
+              totalTokens: Number(usage.totalTokens ?? 0),
+              costTotal: Number(usage.cost?.total ?? 0),
+            }
+          : undefined,
+        typeof message["stopReason"] === "string" ? message["stopReason"] : undefined,
+        typeof message["errorMessage"] === "string" ? message["errorMessage"] : undefined,
+      );
+    }
+  });
+
+  pi.on("agent_settled", async (event) => {
+    const aborted = Boolean((event as { aborted?: boolean }).aborted);
+    recorder?.finalize(aborted ? "aborted" : "settled");
   });
 }

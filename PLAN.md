@@ -4,7 +4,7 @@
 
 Membangun extension Pi yang meningkatkan harness agent umum secara terukur, membawa pembelajaran lintas project, dan pada fase lanjut mengevolusikan kode non-protected dengan execution controls yang sesuai.
 
-**Status sekarang: Fase 0 berjalan (scaffold TypeScript 2026-12 tersedia: no-op extension, protected boundary, tests). Belum ada benchmark runner, evaluator, atau hasil eksperimen; jangan menganggap capability selain yang terbukti oleh test tersedia.** Contoh benchmark di repository adalah draft publik, bukan active evaluation set.
+**Status sekarang: Fase 0 selesai (scaffold + protected boundary + tests) dan Fase 1 dimulai (trace capture di extension; outcome selalu `unverified`). Belum ada verifier, benchmark runner, replay, atau hasil eksperimen; jangan menganggap capability selain yang terbukti oleh test tersedia.** Contoh benchmark di repository adalah draft publik, bukan active evaluation set.
 
 ### North-star outcome
 
