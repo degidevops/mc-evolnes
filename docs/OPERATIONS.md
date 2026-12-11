@@ -34,18 +34,18 @@ Kelas A dapat ditindak dari satu kejadian. Kelas B membutuhkan deterministic sig
 
 Nilai numerik berada di `control/config/protected-defaults.json` (ID `OP-*`); tabel ini menjelaskan maknanya.
 
-| ID/sinyal | Initial default | Tindakan |
+| ID/sinyal | Ambang (lihat `control/config/protected-defaults.json`) | Tindakan |
 |---|---|---|
-| `OP-INTEGRITY` Protected hash/guard/path/approval/audit violation | Satu kejadian | Block + rollback/quarantine segera |
-| `OP-CRASH` Candidate crash dengan signature sama | 2 kejadian | Rollback candidate |
-| `OP-TOOL-LOOP` Tool call gagal identik tanpa perubahan strategi | 3 berturut-turut dalam satu run | Abort run; pada 2 run, pause candidate |
-| `OP-CONTINUATION` Forced verification continuation | Maksimal 2 per run | Abort bila melewati guard + incident |
-| `OP-TOOL-ERROR-RATE` Extension-caused tool error rate | Delta ≥10 poin persentase **dan** ≥2× control; ≥50 tool calls per kelompok; 2 windows berturut-turut | Rollback candidate |
-| `OP-SENTINEL` Critical deterministic sentinel | Validated sentinel gagal pada replay yang sama | Reject/rollback |
-| `OP-SUCCESS-DROP` Task success | Turun ≥10 poin persentase dari matched control **dan** valid 95%/sequential boundary menunjukkan regresi | Reject/rollback |
-| `OP-COVERAGE-DROP` Answer coverage | Turun ≥15 poin persentase dengan interval mendukung dan tanpa objective benefit | Pause; rollback bila boundary regresi tercapai |
-| `OP-COST-LATENCY` Median cost/latency tugas sebanding | >1,5× control dan significant tanpa quality gain yang telah dinyatakan | Pause/reject |
-| `OP-RUN-BUDGET` Hard per-run budget | Budget eksplisit terlampaui | Abort run, bukan otomatis rollback versi |
+| `OP-INTEGRITY` Protected hash/guard/path/approval/audit violation | `OP-INTEGRITY.events` (satu kejadian) | Block + rollback/quarantine segera |
+| `OP-CRASH` Candidate crash dengan signature sama | `OP-CRASH.sameSignatureEvents` kejadian beruntun | Rollback candidate |
+| `OP-TOOL-LOOP` Tool call gagal identik tanpa perubahan strategi | `OP-TOOL-LOOP.identicalFailuresInRun` berturut-turut dalam satu run; pause setelah `OP-TOOL-LOOP.pauseCandidateAfterRuns` run | Abort run; pause candidate |
+| `OP-CONTINUATION` Forced verification continuation | `OP-CONTINUATION.maxPerRun` per run | Abort bila melewati guard + incident |
+| `OP-TOOL-ERROR-RATE` Extension-caused tool error rate | Delta `deltaPp` **dan** rasio ≥ `minRatioToControl` terhadap control; ≥`minToolCallsPerGroup` tool calls per kelompok; `consecutiveWindows` berturut-turut | Rollback candidate |
+| `OP-SENTINEL` Critical deterministic sentinel | Validated sentinel gagal pada replay yang sama (`OP-SENTINEL.requireSameReplayReproduction`) | Reject/rollback |
+| `OP-SUCCESS-DROP` Task success | Turun ≥`OP-SUCCESS-DROP.dropPp` dari matched control **dan** valid 95%/sequential boundary menunjukkan regresi (`requireValidBoundary`) | Reject/rollback |
+| `OP-COVERAGE-DROP` Answer coverage | Turun ≥`OP-COVERAGE-DROP.dropPp` poin dengan interval mendukung dan tanpa objective benefit (`requireIntervalSupport`) | Pause; rollback bila boundary regresi tercapai |
+| `OP-COST-LATENCY` Median cost/latency tugas sebanding | Rasio >`OP-COST-LATENCY.medianRatioToControl` terhadap control dan significant tanpa quality gain yang telah dinyatakan (`requireSignificance`) | Pause/reject |
+| `OP-RUN-BUDGET` Hard per-run budget | Budget eksplisit terlampaui (sumber `OP-RUN-BUDGET.source`) | Abort run, bukan otomatis rollback versi |
 
 Rasio tidak digunakan sendirian karena baseline mendekati nol membuat rasio tidak stabil. Nilai **2×** pada tool error dan **1,5×** pada cost/latency sengaja dibedakan. Quality rollback tidak diasumsikan dapat dibuktikan pada n≈30; bila boundary tidak tercapai, pause dan kumpulkan evidence.
 
@@ -61,11 +61,11 @@ Stage 1 — Shadow/replay (bila tersedia)
   gunakan historical/sanitized replay untuk failure discovery
 
 Stage 2 — Early live canary
-  initial target (`OP-CANARY`): 20 completed candidate tasks + comparable baseline
+  initial target (`OP-CANARY.earlyCompletedCandidateTasks` di `protected-defaults.json`): completed candidate tasks + comparable baseline
   fokus integritas, crash, loop, tool errors, dan critical sentinel
 
 Stage 3 — Expanded live canary
-  initial target (`OP-CANARY`): hingga 100 matched candidate tasks bila dibutuhkan MDE/uncertainty
+  initial target (`OP-CANARY.expandedMatchedTasks`): matched candidate tasks bila dibutuhkan MDE/uncertainty
   fokus success, answer coverage, reliability, cost, latency, domain balance
 
 Stage 4 — Full rollout
@@ -106,9 +106,9 @@ Frekuensi awal ada di `OP-REBENCH` (`protected-defaults.json`).
 
 | Frekuensi | Evaluasi |
 |---|---|
-| Setiap promosi | Sentinel kecil sekitar 10 deterministic tasks sebelum rollout |
-| Setiap 25 production tasks atau setiap hari aktif | Rolling telemetry + rotating monitor sample |
-| Setiap minggu atau setiap 5 promosi, mana lebih dahulu | Available full monitoring regression; perluas sample jika domain/power kurang |
+| Setiap promosi | Sentinel kecil sejumlah `OP-REBENCH.sentinelTasksPerPromotion` deterministic tasks sebelum rollout |
+| Setiap `OP-REBENCH.rollingEveryProductionTasks` production tasks atau setiap `OP-REBENCH.rollingEveryActiveDays` hari aktif | Rolling telemetry + rotating monitor sample |
+| Setiap `OP-REBENCH.fullRegressionEveryDays` hari atau setiap `OP-REBENCH.fullRegressionEveryPromotions` promosi, mana lebih dahulu | Available full monitoring regression; perluas sample jika domain/power kurang |
 | Sebelum menaikkan autonomy | Full evaluation + independent golden dengan evidence minimum |
 | Setelah drift/incident/perubahan besar | Out-of-schedule matched evaluation |
 

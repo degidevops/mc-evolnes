@@ -54,7 +54,214 @@ type CandidateState =
 
 `interaction`, `safety`, dan `recovery` adalah task dimensions, bukan tambahan `Domain`.
 
-## 2. TaskSpec
+## 1a. Shared reference types
+
+Tipe-tipe berikut dirujuk oleh section lain dan oleh `benchmarks/examples/files-001/task.json`. `Protected<T>` adalah penanda nominal: nilai `T` disimpan di protected store dan tidak pernah diekspos ke candidate/proposer; yang tersedia di luar hanya `ProtectedRef` (id + hash). Definisi TS ini hanya penanda; enforcement berada di protected boundary, bukan pada type system.
+
+```ts
+interface VersionedRef {
+  id: string;
+  version: string;
+  hash?: ContentHash;
+}
+
+interface ProtectedRef {
+  id: string;            // id objek di protected store/registry
+  hash: ContentHash;
+}
+
+type Protected<T> = T;   // nominal marker; lihat catatan di atas
+
+interface ArtifactRef {
+  artifactId: string;    // content-addressed id di artifact store
+  hash: ContentHash;
+  kind: string;          // mis. "oracle", "expected-outcome", "tool-output"
+  sizeBytes?: number;
+}
+
+// Referensi relatif terhadap layout task/protected store.
+// Di draft publik boleh berupa path relatif; di registry aktif berupa id protected.
+type LocalRef = string;
+
+interface OracleRef {
+  procedureRef: LocalRef;
+  artifactRef: LocalRef;
+}
+
+interface AttachmentRef {
+  path: string;          // sumber, mis. fixture path
+  mountPath: string;     // path yang terlihat agent di workspace
+  mediaType?: string;
+}
+
+interface SetupSpec {
+  strategy: "copy-fixture-to-temporary-workspace" | "script" | "service" | "none";
+  fixtureRoot?: string;
+  workspaceInput?: string;
+  createDirectories?: string[];
+  scriptRef?: ProtectedRef;
+  serviceRef?: string;
+  timeoutMs?: number;
+}
+
+interface ResetSpec {
+  strategy: "delete-temporary-workspace" | "script" | "none";
+  collectArtifactManifestBeforeReset?: boolean;
+  scriptRef?: ProtectedRef;
+}
+
+interface ExpectedOutcome {
+  artifact: LocalRef;            // artifact yang dinilai, relatif terhadap workspace
+  expectedRef: LocalRef;         // referensi golden/oracle artifact (protected)
+  visibility?: "public-example-not-for-promotion" | "protected";
+  kind?: "exact-match" | "structured" | "numeric-tolerance" | "state-assertion" | "composite";
+  tolerances?: Record<string, number>;
+  notes?: string;
+}
+
+interface NegativeControlSpec {
+  id: string;
+  artifactRef: LocalRef;
+  expectedStatus: "fail";        // kontrol harus gagal; bila lulus, task invalid
+  reason: string;
+}
+
+interface EnvironmentSpec {
+  hash?: ContentHash;            // wajib untuk task aktif
+  fixtureIsolation?: "temporary-directory" | "none" | string;
+  network?: "deny" | "allowlist";
+  verifierExecutesCandidateCode?: boolean;
+  os?: string;
+  runtime?: string;
+  pinnedDeps?: Record<string, string>;
+}
+
+interface Budget {
+  maxToolCalls?: number;
+  maxWallTimeSeconds?: number;   // unit detik di level task/run
+  maxOutputBytes?: number;
+  maxTokens?: number;
+  maxModelCost?: number | null;  // null = tanpa batas (D-036)
+}
+// Catatan: ExecutionSpec.limits membawa batas yang sama dalam satuan runner
+// (wallTimeMs/memoryBytes/maxOutputBytes). Konversi detik→ms eksplisit di boundary,
+// tidak pernah implisit.
+
+interface ScoringSpec {
+  successUtility: number;
+  expectedAbstentionUtility: number;
+  wrongUtility: number;
+  promotionUse: "development-only" | "promotion";
+  primaryMetric?: string;
+}
+
+interface TaskProvenance {
+  source: string;                // mis. "synthetic-design-example"
+  authoringDate: string;         // ISO date
+  privacy: string;               // mis. "public-synthetic"
+  usageBasis: string;
+  license?: string;
+  origin?: "authored" | "production-replay" | "public-benchmark" | "seed";
+}
+
+interface ContaminationRecord {
+  publicExample: boolean;
+  eligibleForPromotionEvidence: boolean;
+  notes: string;
+  knownOverlap?: string[];
+  decontaminationMethod?: string;
+}
+
+interface ModelIdentity {
+  provider: string;
+  model: string;
+  version?: string;              // tanggal/build id bila tersedia
+  parameters?: Record<string, unknown>;
+}
+
+interface PrivacyLabel {
+  classification: "public" | "internal" | "confidential" | "restricted";
+  pii: boolean;
+  redactionVersion?: string;
+  consentRef?: string;           // wajib untuk production-replay dengan data user
+}
+
+interface Provenance {
+  sourceRunIds: string[];
+  sourceTaskIds?: string[];
+  derivedFrom?: string[];        // id record asal
+  producedBy: "curation" | "reflection" | "human" | "import";
+  recordedAt: ISOTimestamp;
+}
+
+interface StateTransition {
+  from: CandidateState;
+  to: CandidateState;
+  at: ISOTimestamp;
+  actor: string;
+  reason: string;
+  approvalId?: string;
+  evidenceRefs?: string[];
+}
+
+interface EvaluationBudget {
+  maxDevRuns?: number;
+  maxHeldoutEvaluations: number;     // sisa EV-HELDOUT-BUDGET
+  maxCandidatesPerRelease?: number;
+  maxModelCost?: number | null;      // null = tanpa batas (D-036)
+  maxWallTimeMs?: number;
+}
+
+interface MutationDescriptor {
+  kind: string;              // "prompt-section" | "tool-policy" | "workflow" | "context-policy" | "runtime-parameter" | "skill" | "code-module"
+  target: string;            // bagian yang diubah
+  semanticUnit: string;      // satu mutasi semantik per kandidat
+  diffRef: ArtifactRef;
+  rationale: string;
+}
+
+interface GateCheck {
+  id: string;                // mis. "EV-POWER", "NO-PROTECTED-VIOLATION", "CANARY-READY"
+  status: "pass" | "fail" | "not-applicable";
+  detail?: string;
+}
+
+interface PromptSection {
+  id: string;
+  role: "system" | "instruction" | "context" | "safety";
+  template: string;          // template terversioning; tidak berisi secret/credential
+  tokenBudget?: number;
+}
+
+interface ToolPolicy {
+  allowedTools: string[];
+  deniedTools?: string[];
+  networkAllowlist?: string[];
+  writeScopes?: string[];    // glob path roots
+  maxToolCalls?: number;
+  requireApproval?: string[]; // capability yang wajib human approval
+}
+
+interface DeclarativeWorkflow {
+  steps: Array<{ id: string; action: string; onSuccess?: string; onFailure?: string }>;
+  maxSteps: number;            // batas keras; interpreter bukan kode arbitrer
+}
+
+interface ContextPolicy {
+  maxContextTokens: number;
+  retrieval?: { enabled: boolean; topK: number; tokenBudget: number };
+  pinnedSections?: string[];
+}
+
+interface RuntimeParameters {
+  temperature?: number;
+  topP?: number;
+  maxOutputTokens?: number;
+  seed?: number;
+  [key: string]: unknown;      // provider-specific; wajib tercatat di report
+}
+```
+
 
 ```ts
 interface TaskSpec {
@@ -74,11 +281,11 @@ interface TaskSpec {
   attachments: AttachmentRef[];
   setup: SetupSpec;
   reset: ResetSpec;
-  expectedOutcome: Protected<ExpectedOutcome>;
+  expectedOutcome: Protected<ExpectedOutcome>;   // Protected<T>: lihat §1a
   expectedBehavior: "answer" | "abstain" | "clarify" | "act";
 
   verifier: VerifierSpec;
-  oracleRef: Protected<ArtifactRef>;
+  oracleRef: Protected<OracleRef>;
   negativeControls: Protected<NegativeControlSpec[]>;
 
   determinism: "deterministic" | "stochastic";
@@ -93,6 +300,8 @@ interface TaskSpec {
   contamination: ContaminationRecord;
 }
 
+type ValidationCheckState = "not-run" | "pass" | "fail" | "unverified" | "not-applicable";
+
 interface TaskValidation {
   state: "not-run" | "passed" | "failed";
   oracleRunIds: string[];
@@ -101,9 +310,16 @@ interface TaskValidation {
   repeatabilityReportId?: string;
   fairnessReviewId?: string;
   leakageReviewId?: string;
-  reportRef?: ArtifactRef;       // Optional detailed validation report.
+  reportRef?: string;            // Path/id laporan validasi terperinci yang opsional.
   validatedAt?: ISOTimestamp;
   notes?: string;
+  // Check per-item (mis. oraclePass, emptyObjectFails, wrongTotalFails,
+  // wrongButPlausibleFails, missingOutputAfterNormalCompletionFails,
+  // missingOutputFromInfrastructureFailureIsUnverified, inputTamperingFails,
+  // unrelatedWriteFails, resetAfterPass, resetAfterFailure, repeatability,
+  // fairnessAndPathIndependence, leakageReview). Key bebas; nilai harus
+  // salah satu ValidationCheckState.
+  checks?: Record<string, ValidationCheckState>;
 }
 ```
 
@@ -155,6 +371,20 @@ interface Evidence {
 ```
 
 Composite children menandai `critical` dalam typed config dan memakai `all-critical-pass` untuk gate. Report-only evidence tidak boleh mengubah status utama. Missing verifier output menghasilkan `unverified`, bukan pass/fail yang dibuat-buat. Draft/public examples boleh belum memiliki `protectedHash`; aktivasi mengharuskan hash protected verifier implementation/config yang valid.
+
+### 3.1 Config per kind dan canonical JSON
+
+`config` tidak pernah berupa kode arbitrer; ia data yang ditafsirkan verifier protected.
+
+- `exact-match`: `{ critical?, artifact, expectedRef, canonicalJson?, allowExtraKeys? }`
+  - `canonicalJson: true`: bandingkan **struktur yang di-parse**, dikanonikalisasi sesuai **RFC 8785 (JSON Canonicalization Scheme)** — kunci objek diurutkan rekursif, whitespace dihilangkan, angka diformat menurut JCS. File expected boleh pretty-printed; verifier **tidak boleh** membandingkan bytes mentah.
+  - `allowExtraKeys: false`: exact key set rekursif.
+- `filesystem-state`: `{ critical?, requiredFiles?, readOnlyFiles?, allowedWrites?, rejectUnlistedWrites?, missingRequiredFile? }`.
+- `composite`: children menandai `critical: true|false` di config-nya masing-masing; `aggregation: "all-critical-pass"` menuntut semua critical children `pass`.
+- Kind lain mengikuti pola yang sama: typed config kecil + `critical` opsional.
+
+### 3.2 Contoh pemakaian canonical JSON
+`benchmarks/examples/files-001/oracle/expected-output.json` disimpan pretty-printed; verifier dengan `canonicalJson: true` mem-parse kedua artifact lalu membandingkan bentuk kanoniknya, sehingga urutan kunci dan formatting file tidak berpengaruh.
 
 ## 4. Execution dan human approval
 

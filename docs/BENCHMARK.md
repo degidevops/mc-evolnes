@@ -116,7 +116,7 @@ external:  — public benchmarks, terpisah dari 60 private tasks
 
 Split ini adalah **seed allocation**, bukan sample-size guarantee. Enam monitor tasks tidak dapat memberi full per-domain regression assurance; gunakan rotation dan perluas suite sebelum meningkatkan autonomy.
 
-Ukuran suite yang dibutuhkan ditentukan oleh power pre-check (`EVALUATION.md` §4.1), bukan oleh angka 60. Sebagai ilustrasi pada discordance 10%: margin non-inferiority 15 poin membutuhkan ~35 independent families, 10 poin ~79, dan 7,5 poin ~140. Sumber ekspansi yang skalabel adalah replay hasil konversi sesi produksi (`PRODUCTION_SIGNALS.md` §4).
+Ukuran suite yang dibutuhkan ditentukan oleh power pre-check (`EVALUATION.md` §4.1, termasuk tabel kebutuhan family per margin), bukan oleh angka 60. Sumber ekspansi yang skalabel adalah replay hasil konversi sesi produksi (`PRODUCTION_SIGNALS.md` §4).
 
 - Split family-disjoint, lalu distratifikasi domain/difficulty/risk.
 - Heldout/golden/monitor private berada di protected external root, bukan candidate-readable repository.

@@ -82,14 +82,16 @@ Family yang berlaku adalah `max(floor, n_req)`. *Ceiling* adalah margin terlongg
 
 ### 4.3 Default lain
 
-| ID | Default awal |
+Nilai aktual setiap default ada di `control/config/protected-defaults.json`; ringkasan makna (bukan salinan angka):
+
+| ID | Makna |
 |---|---|
-| `EV-REPETITIONS` | 3 run/arm untuk stochastic tasks; deterministic tasks boleh 1 setelah repeatability terbukti |
-| `EV-INTERVAL` | Two-sided 95% paired interval atau valid sequential equivalent |
-| `EV-HELDOUT-BUDGET` | Maksimal 3 confirmatory candidate evaluations per domain per release/generation |
-| `EV-JUDGE-AUDIT` | Audit manusia 10% atau minimal 20 judged artifacts per verifier/release, mana lebih besar bila tersedia |
-| `EV-POWER` | α=0,05, power=0,80, fallback discordance 0,20 |
-| `EV-TARGETED` | ≥3 cluster families (≥1 transfer), baseline gagal semua repetisi, kandidat `pass^3` |
+| `EV-REPETITIONS` | run per arm untuk task stochastic; deterministic tasks boleh 1 setelah repeatability terbukti |
+| `EV-INTERVAL` | two-sided 95% paired interval atau valid sequential equivalent |
+| `EV-HELDOUT-BUDGET` | maks. confirmatory candidate evaluations per domain per release/generation |
+| `EV-JUDGE-AUDIT` | audit manusia per verifier/release; fraksi dan minimum artifact di config |
+| `EV-POWER` | α, power, dan fallback discordance di config |
+| `EV-TARGETED` | minimum cluster families + transfer requirement; baseline gagal semua repetisi; kandidat pass^k sesuai konfigurasi |
 
 Floor jumlah family per kelas (R=20, D=40, G=40) ada di `EV-CLASS` (§4.2); ID lama `EV-INDEPENDENT-PROFILE`/`EV-INDEPENDENT-SHARED` dipensiunkan karena tumpang tindih. Kelas G mewajibkan setiap affected critical domain terwakili.
 
@@ -179,16 +181,12 @@ evaluation_runs =
 
 Satu kandidat pada 12 dev + 12 heldout tasks, dua arms, tiga repetisi ≈ **144 model runs**, sebelum oracle/canary. Shared-core 60 tasks dengan dua arms dan tiga repetisi ≈ **360 runs**. Ini ilustrasi biaya, bukan target evaluasi rutin.
 
-Setiap evolution cycle memiliki protected budget:
+Batas protected per evolution cycle (nilai di `control/config/protected-defaults.json`, status `initial-default`):
 
-- maximum model cost dan token/tool usage;
-- maximum wall time dan concurrent workers;
-- maximum dev/heldout runs;
-- maximum candidates per release/week;
-- maximum heldout evaluations (`EV-HELDOUT-BUDGET`);
-- maximum remote-runner usage bila ada.
-
-Nilai awal ada di `control/config/protected-defaults.json` (`initial-default`).
+- maximum dev/heldout runs per cycle (`budgets.maxDevRunsPerCycle`) dan maximum candidates per week (`budgets.maxCandidatesPerWeek`);
+- maximum wall time dan concurrent workers (`budgets.maxWallTimeHoursPerCycle`, `budgets.maxConcurrentWorkers`);
+- maximum heldout evaluations per cycle (`budgets.maxHeldoutEvaluationsPerCycle`) di samping `EV-HELDOUT-BUDGET` (per domain per release);
+- maximum model cost per cycle (`budgets.maxModelCostPerCycle`; `null` = tanpa batas biaya — D-036).
 
 `maxModelCostPerCycle = null` berarti **tanpa batas biaya model** (keputusan owner, D-036). Konsekuensinya:
 
@@ -197,7 +195,7 @@ Nilai awal ada di `control/config/protected-defaults.json` (`initial-default`).
 - Alarm non-blocking menyala bila biaya aktual melebihi `costOverrunAlertRatio` × proyeksi, agar lonjakan terlihat tanpa menghentikan cycle.
 - Evolver tidak dapat mengubah nilai ini; hanya owner melalui protected config.
 
-Estimator menolak/menahan cycle sebelum dimulai bila projected cost melewati budget. Actual cost dicatat per candidate dan per domain. Evolver tidak dapat menaikkan budget sendiri.
+Estimator menghitung proyeksi biaya dan menahan cycle hanya berdasarkan batas non-moneter dan heldout budget; ia tidak memblokir berdasarkan biaya model (D-036). Actual cost dicatat per candidate dan per domain. Evolver tidak dapat menaikkan budget sendiri.
 
 Observability wajib: proposal acceptance rate, verified improvement rate, false-promotion/rollback rate, time-to-decision, cost per evaluated/promoted candidate, cost per independently verified improvement, heldout spend, dan inconclusive rate.
 

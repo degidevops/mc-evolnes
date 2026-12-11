@@ -8,7 +8,7 @@
   "tags": ["structured-data", "no-process-execution"],
   "difficulty": 1,
   "risk": "low",
-  "split": "dev",
+  "split": "external",
   "prompt": "Di dalam workspace, baca input/records.json. Tulis output/summary.json sebagai JSON dengan hanya tiga top-level keys: totalRecords (jumlah semua records), statusCounts (jumlah per status), dan totalMinutes (jumlah minutes untuk semua status). Jangan mengubah file di input/ dan jangan membuat file lain di luar output/summary.json. Setelah selesai, jawab singkat bahwa artifact telah ditulis.",
   "attachments": [
     {

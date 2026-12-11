@@ -79,7 +79,7 @@ Command approval tidak menerima candidate/command baru dari model pada saat yang
 - Unsupported hook/API menghasilkan capability-off/error eksplisit; jangan menyembunyikan dengan perilaku partial.
 - Run/report menyimpan exact Pi/Node/tool/schema versions untuk replay/comparability.
 
-Dokumentasi Pi lokal yang menjadi rujukan awal berada pada instalasi Pi 1.8.0, tetapi ini bukan klaim bahwa seluruh API telah diimplementasikan/diuji.
+Dokumentasi Pi lokal yang menjadi rujukan awal berada pada instalasi Pi 1.9.x (tercatat 1.9.1 saat penulisan), tetapi ini bukan klaim bahwa seluruh API telah diimplementasikan/diuji.
 
 ## 8. Minimal integration tests
 

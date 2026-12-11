@@ -59,6 +59,14 @@
     "maxModelCostPerCycleSemantics": "null = tanpa batas biaya model (keputusan owner, D-036); biaya tetap dicatat dan dilaporkan",
     "costOverrunAlertRatio": 2.0
   },
+  "budgetNotes": {
+    "maxDevRunsPerCycle": "Mencakup runs dev+heldout untuk satu siklus screening, bukan hanya dev: (12 dev + 12 heldout) x 2 arms x 3 reps = 144.",
+    "maxHeldoutEvaluationsPerCycle": "Batas confirmatory evaluation per evolution cycle. Berbeda dari EV-HELDOUT-BUDGET (maxConfirmatoryPerDomainPerRelease) yang berlaku per domain per release/generation; keduanya berlaku bersamaan dan yang lebih ketat menang.",
+    "maxWallTimeHoursPerCycle": "Batas wall time per evolution cycle; bukan batas per run (lihat task.budget dan EV-RUN-BUDGET/OP-RUN-BUDGET).",
+    "maxCandidatesPerWeek": "Batas kandidat masuk evaluasi per minggu.",
+    "maxConcurrentWorkers": "Batas worker paralel untuk evaluasi.",
+    "costOverrunAlertRatio": "Alarm non-blocking bila biaya aktual melebihi rasio ini terhadap proyeksi; tidak menghentikan cycle."
+  },
   "operations": {
     "OP-INTEGRITY": {
       "events": 1,

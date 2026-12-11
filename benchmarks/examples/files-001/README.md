@@ -1,6 +1,6 @@
 # Draft example `files-001`
 
-Contoh ini menguji transformasi file JSON deterministik tanpa mengeksekusi kode kandidat pada verifier. Ia dimaksudkan sebagai pola vertical slice pertama, bukan active benchmark.
+Contoh ini menguji transformasi file JSON deterministik tanpa mengeksekusi kode kandidat pada verifier. Ia dimaksudkan sebagai pola vertical slice pertama, bukan active benchmark. `task.json` memakai `split: "external"` karena isinya publik; contoh ini tidak pernah menjadi heldout confirmation atau promotion evidence.
 
 ## Layout
 

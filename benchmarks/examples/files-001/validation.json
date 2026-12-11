@@ -15,7 +15,7 @@
     "resetAfterFailure": "not-run",
     "repeatability": "not-run",
     "fairnessAndPathIndependence": "not-run",
-    "leakageReview": "not-applicable-public-example"
+    "leakageReview": "not-applicable"
   },
   "oracleRunIds": [],
   "negativeControlRunIds": [],
