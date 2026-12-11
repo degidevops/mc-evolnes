@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "entries": [],
+  "comment": "Protected-path manifest. Deployment fills entries with { path, sha256 } for files that must not change without a release process (e.g. SECURITY/EXECUTION policy, gate, verifier). Empty means nothing is pinned yet. Verify with src/protected/manifest.ts; never edit hashes to make a check pass."
+}
