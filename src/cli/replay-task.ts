@@ -25,6 +25,7 @@ function parseArgs(argv: string[]) {
     const arg = rest[i];
     if (arg === "--model") opts.model = rest[++i];
     else if (arg === "--keep") opts.keepWorkspace = true;
+    else if (arg === "--label") opts.label = rest[++i];
     else if (arg === "--evidence-dir") opts.evidenceDir = rest[++i];
     else throw new Error(`unknown flag: ${arg}`);
   }

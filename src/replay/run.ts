@@ -10,6 +10,8 @@ import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { randomUUID } from "node:crypto";
+import { readdirSync } from "node:fs";
 import { runVerifier, flattenChecks, snapshotWorkspace, type CheckResult } from "../verify/verifiers.js";
 import { loadTaskSpec, type TaskSpec } from "./task.js";
 import { prepareWorkspace } from "./workspace.js";
@@ -39,12 +41,16 @@ export interface ReplayOptions {
   maxOutputBytes?: number;
   /** negative-control: id kontrol yang dijalankan (default: pemanggil iterasi). */
   controlId?: string;
+  /** Label arm untuk pengelompokan baseline/candidate di laporan gabungan. */
+  label?: string;
 }
 
 export interface EvidenceReport {
   schemaVersion: "1";
   kind: "replay-verification";
   mode: ReplayMode;
+  /** Label bebas untuk pengelompokan arms (mis. "baseline", "candidate-a"). Tidak mengubah semantics. */
+  label?: string;
   taskId: string;
   taskVersion: string;
   taskRoot: string;
@@ -59,12 +65,22 @@ export interface EvidenceReport {
     stderrTail: string;
     timedOut: boolean;
   };
+  /** Ringkasan dari trace run agent (hasil baca pasca-exit; best-effort). */
+  agentTrace?: {
+    runId: string;
+    tokens: number;
+    costUsd: number;
+    latencyMs: number;
+    toolCalls: number;
+    toolErrors: number;
+  };
   checks: CheckResult[];
   decision: "pass" | "fail" | "unverified";
   notes: string[];
 }
 
-const REPO_ROOT = resolve(fileURLToPath(new URL("../..", import.meta.url)));
+// dist/src/replay/run.js -> repo root = tiga tingkat di atas direktori file ini
+const REPO_ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "../../..");
 
 function tail(buf: string, maxBytes: number): string {
   const b = Buffer.from(buf, "utf8");
@@ -77,9 +93,11 @@ interface AgentOutcome {
   stdout: string;
   stderr: string;
   timedOut: boolean;
+  traceRoot?: string;
 }
 
 function runAgent(task: TaskSpec, workspaceDir: string, opts: ReplayOptions): Promise<AgentOutcome> {
+  const traceRoot = join(REPO_ROOT, "var", "traces", `replay-${randomUUID()}`);
   return new Promise((resolvePromise, reject) => {
     const envTimeout = Number(process.env.MC_EVOLNES_AGENT_TIMEOUT_MS);
     const timeoutMs = Number.isFinite(envTimeout) && envTimeout > 0 ? envTimeout : (task.budget?.maxWallTimeSeconds ?? 120) * 1000;
@@ -91,7 +109,7 @@ function runAgent(task: TaskSpec, workspaceDir: string, opts: ReplayOptions): Pr
     if (opts.extensionPath) args.push("-e", opts.extensionPath);
     const child = spawn("pi", args, {
       cwd: workspaceDir,
-      env: { ...process.env, MC_EVOLNES_TRACE_DIR: join(REPO_ROOT, "var", "traces") },
+      env: { ...process.env, MC_EVOLNES_TRACE_DIR: traceRoot },
       stdio: ["ignore", "pipe", "pipe"],
     });
     let stdout = "";
@@ -106,7 +124,7 @@ function runAgent(task: TaskSpec, workspaceDir: string, opts: ReplayOptions): Pr
     child.on("error", (err) => { clearTimeout(timer); reject(err); });
     child.on("close", (code) => {
       clearTimeout(timer);
-      resolvePromise({ exitCode: code, durationMs: 0, stdout, stderr, timedOut });
+      resolvePromise({ exitCode: code, durationMs: 0, stdout, stderr, timedOut, traceRoot });
     });
   });
 }
@@ -166,6 +184,7 @@ export async function runReplayTask(opts: ReplayOptions): Promise<EvidenceReport
     beforeManifest,
   };
   const verifierSpec = task.verifier as unknown as Parameters<typeof runVerifier>[0];
+  const agentTrace = agent?.traceRoot ? readTraceSummary(agent.traceRoot) : undefined;
   const verdict = runVerifier(verifierSpec, ctx);
   const checks = flattenChecks(verifierSpec, ctx);
   let decision: EvidenceReport["decision"] = verdict.status;
@@ -180,6 +199,7 @@ export async function runReplayTask(opts: ReplayOptions): Promise<EvidenceReport
     schemaVersion: "1",
     kind: "replay-verification",
     mode: opts.mode,
+    ...(opts.label ? { label: opts.label } : {}),
     taskId: task.id,
     taskVersion: task.version,
     taskRoot: task.taskRoot,
@@ -196,6 +216,7 @@ export async function runReplayTask(opts: ReplayOptions): Promise<EvidenceReport
           timedOut: agent.timedOut,
         }
       : undefined,
+    ...(agentTrace ? { agentTrace } : {}),
     checks,
     decision,
     notes,
@@ -208,4 +229,32 @@ export async function runReplayTask(opts: ReplayOptions): Promise<EvidenceReport
 
   if (!opts.keepWorkspace) ws.cleanup();
   return report;
+}
+
+
+/** Baca outcome.json dari trace run child; best-effort (undefined bila gagal). */
+function readTraceSummary(traceRoot: string): EvidenceReport["agentTrace"] {
+  try {
+    const runIds = readdirSync(traceRoot);
+    if (runIds.length !== 1) return undefined;
+    const runDir = join(traceRoot, runIds[0]!);
+    const outcome = JSON.parse(readFileSync(join(runDir, "outcome.json"), "utf8")) as {
+      runId?: string;
+      tokens?: number;
+      cost?: number;
+      latencyMs?: number;
+      toolCalls?: number;
+      toolErrors?: number;
+    };
+    return {
+      runId: outcome.runId ?? runIds[0]!,
+      tokens: outcome.tokens ?? 0,
+      costUsd: outcome.cost ?? 0,
+      latencyMs: outcome.latencyMs ?? 0,
+      toolCalls: outcome.toolCalls ?? 0,
+      toolErrors: outcome.toolErrors ?? 0,
+    };
+  } catch {
+    return undefined;
+  }
 }

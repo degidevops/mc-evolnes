@@ -18,11 +18,12 @@ import { summarizeBaseline } from "../report/baseline.js";
 async function main(): Promise<void> {
   const [taskPath, ...rest] = process.argv.slice(2);
   if (!taskPath) {
-    console.error("usage: baseline-report <task.json> [--runs N] [--model <id>]");
+    console.error("usage: baseline-report <task.json> [--runs N] [--model <id>] [--label name]");
     process.exit(2);
   }
   let runs = 3;
   let model = "nvidia/thinkingmachines/inkling-2-small";
+  let label: string | undefined;
   for (let i = 0; i < rest.length; i += 1) {
     const arg = rest[i];
     if (arg === "--runs") {
@@ -31,6 +32,8 @@ async function main(): Promise<void> {
       runs = n;
     } else if (arg === "--model") {
       model = rest[++i]!;
+    } else if (arg === "--label") {
+      label = rest[++i];
     } else {
       throw new Error(`unknown flag: ${arg}`);
     }
@@ -40,7 +43,7 @@ async function main(): Promise<void> {
   const reports = [];
   for (let i = 1; i <= runs; i += 1) {
     console.error(`[baseline] run ${i}/${runs}...`);
-    reports.push(await runReplayTask({ taskPath: resolved, mode: "agent", model }));
+    reports.push(await runReplayTask({ taskPath: resolved, mode: "agent", model, label }));
   }
   const report = summarizeBaseline(reports, model);
   const outDir = join(process.cwd(), "var", "evidence");
@@ -50,6 +53,11 @@ async function main(): Promise<void> {
   console.log(`runs=${report.runs} pass=${report.decisions.pass} fail=${report.decisions.fail} unverified=${report.decisions.unverified}`);
   console.log(`passRate=${(report.passRate * 100).toFixed(1)}% CI95=[${(report.passRateCI95[0] * 100).toFixed(1)}%, ${(report.passRateCI95[1] * 100).toFixed(1)}%]`);
   console.log(`durationMs min=${report.durationMs.min} mean=${report.durationMs.mean.toFixed(0)} max=${report.durationMs.max}`);
+  if (report.costUsd) {
+    console.log(`costUsd total=${report.costUsd.total.toFixed(6)} mean=${report.costUsd.mean.toFixed(6)} (trace n=${report.traceRunsCounted}) tokens mean=${report.tokens?.mean.toFixed(0)}`);
+  } else {
+    console.log("costUsd: n/a (no agent traces extracted)");
+  }
   console.log(`report: ${outPath} (${((Date.now() - started) / 1000).toFixed(1)}s)`);
 }
 

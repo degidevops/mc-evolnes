@@ -278,3 +278,49 @@ test("summarizeBaseline aggregates decisions and durations", async () => {
   assert.equal(report.durationMs.total, 600);
   assert.throws(() => summarizeBaseline([], "m"));
 });
+
+test("exactBinomialTwoSidedP: known values", async () => {
+  const { exactBinomialTwoSidedP } = await import("../src/stats/binomial.js");
+  assert.equal(exactBinomialTwoSidedP(0, 0), 1);
+  assert.equal(exactBinomialTwoSidedP(0, 1), 1);
+  assert.ok(Math.abs(exactBinomialTwoSidedP(0, 2) - 0.5) < 1e-12);
+  assert.ok(Math.abs(exactBinomialTwoSidedP(0, 5) - 0.0625) < 1e-12);
+  assert.ok(Math.abs(exactBinomialTwoSidedP(0, 10) - 2 / 1024) < 1e-12);
+  assert.equal(exactBinomialTwoSidedP(2, 4), 1);
+});
+
+test("mcnemarExact: discordant-only counts", async () => {
+  const { mcnemarExact } = await import("../src/stats/binomial.js");
+  assert.equal(mcnemarExact(0, 0), 1);
+  assert.equal(mcnemarExact(1, 0), 1);
+  assert.ok(Math.abs(mcnemarExact(0, 5) - 0.0625) < 1e-12);
+});
+
+test("pairedCompare: arms with same-task mismatch throws", async () => {
+  const { pairedCompare } = await import("../src/report/paired-compare.js");
+  const mk = (taskId: string, decision: "pass" | "fail", startedAt: string, label: string) => ({
+    schemaVersion: "1" as const,
+    kind: "replay-verification" as const,
+    mode: "agent" as const,
+    taskId,
+    taskVersion: "1.0.0-draft.1",
+    taskRoot: ".",
+    startedAt,
+    endedAt: startedAt,
+    workspaceKept: false,
+    agent: { exitCode: 0, durationMs: 10, stdoutTail: "", stderrTail: "", timedOut: false },
+    checks: [],
+    decision,
+    label,
+    notes: [],
+  });
+  assert.throws(() => pairedCompare([mk("a", "pass", "2026-01-01T00:00:01Z", "baseline")], [mk("b", "pass", "2026-01-01T00:00:02Z", "cand")]));
+  const r = pairedCompare(
+    [mk("t", "pass", "2026-01-01T00:00:01Z", "baseline"), mk("t", "fail", "2026-01-01T00:00:02Z", "baseline")],
+    [mk("t", "pass", "2026-01-01T00:00:03Z", "cand"), mk("t", "pass", "2026-01-01T00:00:04Z", "cand")],
+  );
+  assert.equal(r.discordant.candidateOnly, 1);
+  assert.equal(r.discordant.baselineOnly, 0);
+  assert.equal(r.baseline.pass, 1);
+  assert.equal(r.candidate.pass, 2);
+});

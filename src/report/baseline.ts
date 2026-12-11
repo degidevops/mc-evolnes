@@ -19,6 +19,11 @@ export interface BaselineReport {
   /** Wilson score interval 95% untuk pass rate. */
   passRateCI95: [number, number];
   durationMs: { min: number; mean: number; max: number; total: number };
+  /** Agregasi dari agentTrace (hanya run yang berhasil diekstrak tracenya). */
+  costUsd?: { min: number; mean: number; max: number; total: number };
+  tokens?: { mean: number; total: number };
+  toolErrorsTotal: number;
+  traceRunsCounted: number;
   evidenceFiles: string[];
   notes: string[];
 }
@@ -49,6 +54,10 @@ export function summarizeBaseline(reports: EvidenceReport[], model?: string): Ba
   }
   const n = reports.length;
   const mean = durations.length ? durations.reduce((a, b) => a + b, 0) / durations.length : 0;
+  const traces = reports.map((r) => r.agentTrace).filter((t): t is NonNullable<typeof t> => !!t);
+  const costs = traces.map((t) => t.costUsd);
+  const tokens = traces.map((t) => t.tokens);
+  const toolErrorsTotal = traces.reduce((sum, t) => sum + t.toolErrors, 0);
   return {
     schemaVersion: "1",
     kind: "baseline-report",
@@ -66,6 +75,22 @@ export function summarizeBaseline(reports: EvidenceReport[], model?: string): Ba
       max: durations.length ? Math.max(...durations) : 0,
       total: durations.reduce((a, b) => a + b, 0),
     },
+    ...(traces.length
+      ? {
+          costUsd: {
+            min: Math.min(...costs),
+            mean: costs.reduce((a, b) => a + b, 0) / costs.length,
+            max: Math.max(...costs),
+            total: costs.reduce((a, b) => a + b, 0),
+          },
+          tokens: {
+            mean: tokens.reduce((a, b) => a + b, 0) / tokens.length,
+            total: tokens.reduce((a, b) => a + b, 0),
+          },
+        }
+      : {}),
+    toolErrorsTotal,
+    traceRunsCounted: traces.length,
     evidenceFiles: [],
     notes: [
       "Evidence JSON per run lives in var/evidence/ (gitignored); this report does not enumerate it.",
