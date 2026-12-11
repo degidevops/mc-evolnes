@@ -41,6 +41,11 @@ export interface ReplayOptions {
   maxOutputBytes?: number;
   /** negative-control: id kontrol yang dijalankan (default: pemanggil iterasi). */
   controlId?: string;
+  /**
+   * Teks yang ditambahkan ke system prompt anak (`pi --append-system-prompt`).
+   * Dipakai evaluator untuk menerapkan "delta" kandidat; BUKAN pengganti base prompt.
+   */
+  appendSystemPrompt?: string;
   /** Label arm untuk pengelompokan baseline/candidate di laporan gabungan. */
   label?: string;
 }
@@ -107,6 +112,7 @@ function runAgent(task: TaskSpec, workspaceDir: string, opts: ReplayOptions): Pr
       "--approve",
     ];
     if (opts.extensionPath) args.push("-e", opts.extensionPath);
+    if (opts.appendSystemPrompt) args.push("--append-system-prompt", opts.appendSystemPrompt);
     const child = spawn("pi", args, {
       cwd: workspaceDir,
       env: { ...process.env, MC_EVOLNES_TRACE_DIR: traceRoot },

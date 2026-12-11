@@ -16,7 +16,8 @@
     "smoke": "node scripts/smoke-extension.mjs",
     "replay": "npm run build && node dist/src/cli/replay-task.js",
     "baseline": "npm run build && node dist/src/cli/baseline-report.js",
-    "paired-compare": "npm run build && node dist/src/cli/paired-compare.js"
+    "paired-compare": "npm run build && node dist/src/cli/paired-compare.js",
+    "evaluate": "npm run build >/dev/null && node dist/src/cli/evaluate-candidate.js"
   },
   "devDependencies": {
     "@earendil-works/pi-coding-agent": "1.9.1",
