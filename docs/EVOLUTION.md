@@ -1,5 +1,7 @@
 # Harness evolution, promotion, code, dan training export
 
+> **Status: draft/deferred.** Isi dokumen ini merencanakan Fase 5–7 (lihat PLAN.md). Tidak ada mekanisme di dokumen ini yang sudah berjalan; jangan perlakukan sebagai spesifikasi yang sedang diimplementasikan sebelum Fase 1–4 terbukti.
+
 ## 1. Mutation surface
 
 | Permukaan | Contoh | Risiko awal |

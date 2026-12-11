@@ -22,8 +22,9 @@ artifacts/
 *.swp
 *.tmp
 
-# Local Pi/swarm state and worker logs
-.pi/
+# Local Pi/swarm state and worker logs (roles under .pi/agents/ are committed)
+.pi/*
+!.pi/agents/
 
 # Defense-in-depth only: private evaluation data belongs in an external protected root
 /benchmarks/heldout/

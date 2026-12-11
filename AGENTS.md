@@ -4,7 +4,7 @@ Dokumen ini berlaku untuk seluruh repository. Ikuti instruksi pengguna dan dokum
 
 ## Status repository
 
-Saat ini repository berisi **spesifikasi dan draft benchmark examples, bukan implementasi yang telah berjalan**. Jangan menganggap command, schema, storage backend, sandbox, atau API tersedia sebelum ada kode dan test yang membuktikannya. Jangan mengubah `not-run` menjadi `passed` tanpa evidence.
+Saat ini repository berisi **spesifikasi, draft benchmark examples, dan scaffold Fase 0** (extension no-op, protected boundary, tests; belum ada benchmark runner, evaluator, storage backend, atau sandbox backend). Jangan menganggap command, schema, storage backend, sandbox, atau API tersedia sebelum ada kode dan test yang membuktikannya. Jangan mengubah `not-run` menjadi `passed` tanpa evidence.
 
 Sebelum mengubah implementasi, baca:
 
