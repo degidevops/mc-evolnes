@@ -26,8 +26,10 @@ artifacts/
 .pi/*
 !.pi/agents/
 
-# Defense-in-depth only: private evaluation data belongs in an external protected root
-/benchmarks/heldout/
+# Defense-in-depth only: private evaluation data belongs in an external protected root.
+# Heldout: hanya manifest (hash) + README yang boleh di repo; isi item tidak pernah.
+/benchmarks/heldout/*
+!/benchmarks/heldout/manifest.json
+!/benchmarks/heldout/README.md
 /benchmarks/golden/
 /benchmarks/monitor/
-benchmarks/heldout/*.heldout

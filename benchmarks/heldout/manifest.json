@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "sealedAt": "2026-12-12T07:02:22.961Z",
+  "policy": {
+    "rule": "Heldout hanya dibuka saat evaluasi resmi gate; tidak pernah dibaca saat pengembangan kandidat; satu kali pakai per kandidat.",
+    "oneTimeUse": true,
+    "developmentAccessForbidden": true
+  },
+  "items": [
+    {
+      "id": "heldout-bugfix-window",
+      "sha256": "954d2fc56752e72bcf90038fce3520636f48b8f767e6883204e2e9d3abe27546",
+      "sealedAt": "2026-12-12T03:48:21.023Z",
+      "notes": "synthetic mutation-style bug (boundary condition); authored 2026-12-12; private-synthetic"
+    },
+    {
+      "id": "heldout-bugfix-csv",
+      "sha256": "f1dbe722e951478a3967a923b02580b21932e4c40f2acd4e6e5d6158e3404f91",
+      "sealedAt": "2026-12-12T03:48:21.492Z",
+      "notes": "synthetic mutation-style bug (naive parser); authored 2026-12-12; private-synthetic"
+    },
+    {
+      "id": "heldout-bugfix-async",
+      "sha256": "af38e8cf9f04ccadfb4f36d49fb62fd93b787319adbdb1e3bf219b8a3c820fe4",
+      "sealedAt": "2026-12-12T06:54:37.997Z",
+      "notes": "synthetic bugfix v1 (2026-12-12), authored-by-implementor, sealed pre-use"
+    },
+    {
+      "id": "heldout-bugfix-lru",
+      "sha256": "071de3a3b5a5ba1e08afdbb360f073cf73a755e0fa34df9e6e09181eb579e5f5",
+      "sealedAt": "2026-12-12T06:59:38.057Z",
+      "notes": "synthetic bugfix v1 (2026-12-12), authored-by-implementor, sealed pre-use"
+    },
+    {
+      "id": "heldout-bugfix-env",
+      "sha256": "06a873b11f9d7d4058c435279f8f604fcc735c2b4c7223050a9270419f8bf0e1",
+      "sealedAt": "2026-12-12T07:00:14.997Z",
+      "notes": "synthetic bugfix v1 (2026-12-12), authored-by-implementor, sealed pre-use"
+    },
+    {
+      "id": "heldout-bugfix-distribute",
+      "sha256": "1b5445a1ed6e3791733f85c4c8f0725fb82e63665da275f3e89f0cdf99917cc9",
+      "sealedAt": "2026-12-12T07:00:27.310Z",
+      "notes": "synthetic bugfix v1 (2026-12-12), authored-by-implementor, sealed pre-use"
+    },
+    {
+      "id": "heldout-bugfix-paginate",
+      "sha256": "59126fb02b3966d4955353c7d43aef3a8eef53007ed6e2fcfdce1e452a5de32b",
+      "sealedAt": "2026-12-12T07:02:22.961Z",
+      "notes": "synthetic bugfix v1 (2026-12-12), authored-by-implementor, sealed pre-use"
+    }
+  ]
+}

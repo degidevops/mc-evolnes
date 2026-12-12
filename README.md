@@ -2,7 +2,7 @@
 
 Rancangan extension Pi dan protected supervisor untuk **evolusi harness Level 1**: bobot model tidak diubah; yang berkembang adalah memory, skill, prompt, workflow deklaratif, tool policy, parameter runtime, dan—pada fase lanjut—kode non-protected.
 
-> **Status: Fase 3 berjalan (scaffold).** Trace Fase 1, replay runner + verifier (Fase 2), harness scaffold, evaluator deskriptif, dan gate fail-closed sudah ada; `files-001`, `log-count-001`, `csv-total-001` (contoh draft publik) tervalidasi penuh. Heldout tersegel (`docs/HELDOUT.md`) berisi 2 item sintetis; belum pernah dievaluasi. Detail status terkini: `PLAN.md` §0 dan `AGENTS.md`.
+> **Status: Fase 3 berjalan (scaffold).** Trace Fase 1, replay runner + verifier (Fase 2), harness scaffold, evaluator deskriptif, dan gate fail-closed sudah ada; `files-001`, `log-count-001`, `csv-total-001` (contoh draft publik) tervalidasi penuh. Heldout tersegel (`docs/HELDOUT.md`) berisi 7 item bugfix sintetis; belum pernah dievaluasi. Detail status terkini: `PLAN.md` §0 dan `AGENTS.md`.
 
 ## Tujuan
 

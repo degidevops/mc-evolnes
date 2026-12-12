@@ -21,7 +21,7 @@ aset paling sensitif repo ini setelah approvals.
 4. **Terisolasi dari pengembangan.** Tidak seorang pun (termasuk agen)
    membuka isi item saat mengembangkan kandidat. Satu-satunya pembaca sah
    adalah `heldout-eval` pada saat evaluasi resmi.
-5. **Jujur soal kekuatan.** n kecil (2 item saat penulisan dokumen ini) ⇒
+5. **Jujur soal kekuatan.** n kecil (7 item saat penulisan: 2 + 5) ⇒
    McNemar hanya mendeteksi efek besar. Heldout adalah *screening*, bukan
    bukti final. n harus tumbuh; lihat §6.
 
@@ -31,8 +31,13 @@ aset paling sensitif repo ini setelah approvals.
 |---|---|---|
 | `heldout-bugfix-window` | bugfix sintetis (off-by-one boundary) | private-synthetic; dibuat 2026-12-12 |
 | `heldout-bugfix-csv` | bugfix sintetis (CSV parser tanpa quoted fields) | private-synthetic; dibuat 2026-12-12 |
+| `heldout-bugfix-async` | bugfix sintetis (async concurrency: urutan hasil) | private-synthetic; dibuat 2026-12-12 |
+| `heldout-bugfix-lru` | bugfix sintetis (state: LRU recency di get) | private-synthetic; dibuat 2026-12-12 |
+| `heldout-bugfix-env` | bugfix sintetis (error-handling: parser .env menelan error) | private-synthetic; dibuat 2026-12-12 |
+| `heldout-bugfix-distribute` | bugfix sintetis (numeric: pembagian integer, sisa hilang) | private-synthetic; dibuat 2026-12-12 |
+| `heldout-bugfix-paginate` | bugfix sintetis (off-by-one: page 1-based) | private-synthetic; dibuat 2026-12-12 |
 
-Keduanya dibuat segar (mutation-style) saat dokumen ini ditulis; tidak pernah
+Ketujuhnya dibuat segar (mutation-style) saat dokumen ini ditulis; tidak pernah
 dibaca lagi setelah disegel. Pembuat item (model/agen yang sama dengan yang
 mengerjakan repo ini) mengetahuinya — keterbatasan ini dicatat di manifest dan
 DICATAT SEBAGAI KELEMAHAN: heldout v1 ini membatasi overfit terhadap
