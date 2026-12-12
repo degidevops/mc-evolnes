@@ -7,10 +7,14 @@
  *   - filesystem-state (requiredFiles, readOnlyFiles, allowedWrites,
  *     rejectUnlistedWrites) berbasis manifest hash sebelum/sesudah run
  *   - composite (aggregation "all-critical-pass")
+ *   - command (argv langsung, stdin closed, cwd = workspace; exit 0 = pass).
+ *     HANYA untuk task definition terpercaya (mis. heldout yang disegel);
+ *     task tidak tepercaya TIDAK boleh memakai kind ini.
  * Verifikasi kind lain mengembalikan status "unverified", BUKAN pass/fail.
  */
 
 import { createHash } from "node:crypto";
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { parseJson, jsonDeepEqual } from "./json-equal.js";
@@ -182,6 +186,34 @@ export function runVerifier(spec: VerifierSpecLike, ctx: VerifyContext): CheckRe
         return verifyExactMatch(spec, ctx);
       case "filesystem-state":
         return verifyFilesystemState(spec, ctx);
+      case "command": {
+        const cfg = asRecord(spec.config);
+        const argv = asStringArray(cfg["argv"], "argv");
+        if (argv.length === 0) {
+          return { id: spec.id, kind: spec.kind, status: "unverified", detail: "config.argv kosong" };
+        }
+        const timeoutRaw = cfg["timeoutMs"];
+        const timeoutMs = typeof timeoutRaw === "number" && Number.isFinite(timeoutRaw) ? Math.min(Math.max(timeoutRaw, 1000), 300_000) : 60_000;
+        const r = spawnSync(argv[0]!, argv.slice(1), {
+          cwd: ctx.workspaceDir,
+          env: { ...process.env, CI: "1" },
+          stdio: ["ignore", "pipe", "pipe"],
+          timeout: timeoutMs,
+          maxBuffer: 8 * 1024 * 1024,
+        });
+        if (r.error) {
+          return { id: spec.id, kind: spec.kind, status: "unverified", detail: `spawn gagal: ${r.error.message}` };
+        }
+        const tail = (buf: Buffer | null) => (buf ? buf.toString("utf8").slice(-400) : "");
+        const passed = r.status === 0;
+        return {
+          id: spec.id,
+          kind: spec.kind,
+          status: passed ? "pass" : "fail",
+          detail: passed ? "exit 0" : `exit ${r.status ?? "killed"}: ${tail(r.stdout)} ${tail(r.stderr)}`.trim(),
+          metrics: r.status === null ? {} : { exitCode: r.status },
+        };
+      }
       case "composite": {
         const children = spec.children ?? [];
         const results = children.map((child) => runVerifier(child, ctx));

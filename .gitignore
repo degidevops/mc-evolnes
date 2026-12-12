@@ -30,3 +30,4 @@ artifacts/
 /benchmarks/heldout/
 /benchmarks/golden/
 /benchmarks/monitor/
+benchmarks/heldout/*.heldout

@@ -98,7 +98,9 @@ export function buildEvaluationReport(input: BuildEvaluationReportInput): Evalua
     evidenceRefs: [...input.evidenceRefs],
     notes: [
       "Deskriptif saja — BUKAN gate decision, BUKAN bukti korektifitas kandidat, BUKAN dasar promosi.",
-      "split=dev-public-example: task contoh publik; bukan heldout dan bukan estimasi deployment.",
+      (input.split ?? "dev-public-example") === "heldout"
+        ? "split=heldout: evaluasi satu-kali-pakai per kandidat; jangan dipakai untuk iterasi development."
+        : `split=${input.split ?? "dev-public-example"}: task contoh publik; bukan heldout dan bukan estimasi deployment.`,
       "Pairing menurut urutan startedAt; n kecil ⇒ p-value hanya indikatif.",
       "Kandidat diterapkan sebagai '--append-system-prompt' delta di atas base prompt agent.",
     ],
