@@ -4,16 +4,46 @@
   "version": "0.1.0",
   "domain": "general",
   "promptSections": [
-    { "id": "core", "role": "instruction", "template": "Jawab singkat dan tepat. Kerjakan tugas tanpa penjelasan panjang." }
+    {
+      "id": "core",
+      "role": "instruction",
+      "template": "Jawab singkat dan tepat. Kerjakan tugas tanpa penjelasan panjang."
+    }
   ],
-  "toolPolicy": { "allowedTools": ["read", "bash", "edit", "write"] },
-  "workflow": { "steps": [{ "id": "s1", "action": "execute" }], "maxSteps": 30 },
-  "contextPolicy": { "maxContextTokens": 32768 },
+  "toolPolicy": {
+    "allowedTools": [
+      "read",
+      "bash",
+      "edit",
+      "write"
+    ]
+  },
+  "workflow": {
+    "steps": [
+      {
+        "id": "s1",
+        "action": "execute"
+      }
+    ],
+    "maxSteps": 30
+  },
+  "contextPolicy": {
+    "maxContextTokens": 32768
+  },
   "skillRefs": [],
-  "memorySnapshot": { "id": "none", "version": "0.0.0" },
-  "runtimeParameters": { "temperature": 0.2 },
-  "executionPolicyRef": { "id": "exec-policy", "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000" },
+  "memorySnapshot": {
+    "id": "none",
+    "version": "0.0.0"
+  },
+  "runtimeParameters": {
+    "temperature": 0.2
+  },
+  "executionPolicyRef": {
+    "id": "exec-policy",
+    "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  },
   "codeModules": [],
   "protectedCoreHash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
-  "createdAt": "2026-12-12T00:00:00.000Z"
+  "createdAt": "2026-12-12T00:00:00.000Z",
+  "parentHash": "sha256:a9e9e50274054392ff704b2d6f1e2fd9cbf564da4bf9cfb39d04a00e58fcccab"
 }

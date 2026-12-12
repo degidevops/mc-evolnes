@@ -1,0 +1,45 @@
+{
+  "schemaVersion": "1",
+  "id": "cand_c1176c17db64171d",
+  "domain": "general",
+  "parentGenomeHash": "sha256:a9e9e50274054392ff704b2d6f1e2fd9cbf564da4bf9cfb39d04a00e58fcccab",
+  "candidateGenomeHash": "sha256:af3889a31642dbe2a2b8b2bb5d56d403d2a9c0dc74fee01c4c06baec20cf50e4",
+  "diffRef": {
+    "artifactId": "sha256:412c12b18127b24b32beb3e3c2b91f3bc47055a63cc4345d415a5491d7fe39de",
+    "hash": "sha256:412c12b18127b24b32beb3e3c2b91f3bc47055a63cc4345d415a5491d7fe39de",
+    "kind": "candidate-diff",
+    "sizeBytes": 88
+  },
+  "contentDiffHash": "sha256:412c12b18127b24b32beb3e3c2b91f3bc47055a63cc4345d415a5491d7fe39de",
+  "objective": {
+    "kind": "non-regression",
+    "evidenceClass": "D",
+    "primaryMetric": "passRate",
+    "nonInferiorityMargin": 2
+  },
+  "mutation": {
+    "kind": "prompt-section",
+    "target": "extra",
+    "semanticUnit": "tambah section ringkas",
+    "diffRef": {
+      "artifactId": "sha256:412c12b18127b24b32beb3e3c2b91f3bc47055a63cc4345d415a5491d7fe39de",
+      "hash": "sha256:412c12b18127b24b32beb3e3c2b91f3bc47055a63cc4345d415a5491d7fe39de",
+      "kind": "candidate-diff",
+      "sizeBytes": 88
+    },
+    "rationale": "contoh draft: kandidat lebih ringkas; efisiensi token"
+  },
+  "executionProfile": "declarative",
+  "evaluationBudget": {
+    "maxDevRuns": 4,
+    "maxHeldoutEvaluations": 1
+  },
+  "state": "draft",
+  "stateHistory": [],
+  "evaluationReportIds": [
+    "eval_ee452e92f33bfbd0"
+  ],
+  "gateDecisionIds": [],
+  "approvalIds": [],
+  "createdAt": "2026-12-12T02:04:08.062Z"
+}

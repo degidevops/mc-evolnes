@@ -70,6 +70,8 @@ export interface EvidenceReport {
     stderrTail: string;
     timedOut: boolean;
   };
+  /** Path absolut file evidence yang ditulis run ini. Tidak ikut di dalam JSON; hanya untuk chaining tooling. */
+  evidencePath?: string;
   /** Ringkasan dari trace run agent (hasil baca pasca-exit; best-effort). */
   agentTrace?: {
     runId: string;
@@ -231,10 +233,11 @@ export async function runReplayTask(opts: ReplayOptions): Promise<EvidenceReport
   const outDir = evidenceDirFor(opts);
   mkdirSync(outDir, { recursive: true });
   const stamp = startedAt.replace(/[:.]/g, "-");
-  writeFileSync(join(outDir, `${task.id}-${opts.mode}-${stamp}.json`), JSON.stringify(report, null, 2));
+  const outFile = join(outDir, `${task.id}-${opts.mode}-${stamp}.json`);
+  writeFileSync(outFile, JSON.stringify(report, null, 2));
 
   if (!opts.keepWorkspace) ws.cleanup();
-  return report;
+  return { ...report, evidencePath: outFile };
 }
 
 

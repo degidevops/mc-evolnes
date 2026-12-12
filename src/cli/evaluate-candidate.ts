@@ -12,22 +12,34 @@
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve, join } from "node:path";
+import { readFileSync as readFile, writeFileSync as writeFile } from "node:fs";
 import { runReplayTask, type ReplayOptions } from "../replay/run.js";
 import { defineHarnessSpec } from "../harness/spec.js";
 import { renderPromptSections, buildCandidateEvaluationReport } from "../evaluate/report.js";
+import { buildEvaluationReport } from "../evaluate/evaluation-report.js";
+import { assertCandidateIntegrity, recordEvaluationReport } from "../harness/candidate.js";
+import type { Candidate } from "../harness/types.js";
 import { pairedCompare } from "../report/paired-compare.js";
 
 function parseArgs(argv: string[]) {
   const [taskPath, specPath, ...rest] = argv;
-  const opts = { runs: 2, model: "nvidia/thinkingmachines/inkling-2-small", label: undefined as string | undefined };
+  const opts = {
+    runs: 2,
+    model: "nvidia/thinkingmachines/inkling-2-small",
+    label: undefined as string | undefined,
+    candidateRecord: undefined as string | undefined,
+    candidateParent: undefined as string | undefined,
+  };
   for (let i = 0; i < rest.length; i += 1) {
     const arg = rest[i];
     if (arg === "--runs") opts.runs = Number(rest[++i]);
     else if (arg === "--model") opts.model = String(rest[++i]);
     else if (arg === "--label") opts.label = String(rest[++i]);
+    else if (arg === "--candidate-record") opts.candidateRecord = resolve(String(rest[++i]));
+    else if (arg === "--candidate-parent") opts.candidateParent = resolve(String(rest[++i]));
     else throw new Error(`unknown flag: ${arg}`);
   }
-  if (!taskPath || !specPath) throw new Error("usage: evaluate-candidate <task.json> <candidate-spec.json> [--runs N] [--model id] [--label teks]");
+  if (!taskPath || !specPath) throw new Error("usage: evaluate-candidate <task.json> <candidate-spec.json> [--runs N] [--model id] [--label teks] [--candidate-record <candidate.json>] [--candidate-parent <parent-spec.json>]");
   if (!Number.isInteger(opts.runs) || opts.runs < 1) throw new Error("--runs harus integer >= 1");
   return { taskPath: resolve(taskPath), specPath: resolve(specPath), opts };
 }
@@ -63,11 +75,35 @@ async function main(): Promise<void> {
     runsPerArm: opts.runs,
     paired,
   });
+  const evidenceRefs = [...baseline, ...candidate].map((r) => r.evidencePath).filter((p): p is string => Boolean(p));
   const outDir = resolve("var", "evidence");
   mkdirSync(outDir, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+
+  // Optional: kaitkan hasil ke record kandidat (lineage) — diverifikasi integritasnya dulu.
+  let evalReport: ReturnType<typeof buildEvaluationReport> | undefined;
+  if (opts.candidateRecord) {
+    const candidate = JSON.parse(readFile(opts.candidateRecord, "utf8")) as Candidate;
+    const parentSpec = opts.candidateParent
+      ? defineHarnessSpec(JSON.parse(readFile(opts.candidateParent, "utf8")) as never)
+      : undefined;
+    assertCandidateIntegrity(candidate, spec, parentSpec);
+    evalReport = buildEvaluationReport({
+      candidate,
+      candidateSpecId: spec.id,
+      paired,
+      evidenceRefs,
+    });
+    const reportPath = join(outDir, `eval-report-${candidate.id}-${stamp}.json`);
+    writeFile(reportPath, JSON.stringify(evalReport, null, 2));
+    const updated = recordEvaluationReport(candidate, evalReport.id);
+    writeFile(opts.candidateRecord, JSON.stringify(updated, null, 2));
+    console.log(`[evaluate] candidate record diperbarui: ${opts.candidateRecord} (+${evalReport.id}, total ${updated.evaluationReportIds.length})`);
+    console.log(`[evaluate] evaluation report: ${reportPath}`);
+  }
+
   const outPath = join(outDir, `evaluation-${spec.id}-${stamp}.json`);
-  writeFileSync(outPath, JSON.stringify(report, null, 2));
+  writeFileSync(outPath, JSON.stringify({ ...report, evidenceRefs, ...(evalReport ? { evaluationReportId: evalReport.id } : {}) }, null, 2));
   console.log(`[evaluate] verdict(deskriptif): ${report.verdict}`);
   console.log(`[evaluate] discordant: baselineOnly=${paired.discordant.baselineOnly} candidateOnly=${paired.discordant.candidateOnly} p=${paired.mcnemarP}`);
   console.log(`[evaluate] report: ${outPath}`);

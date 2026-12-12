@@ -1,0 +1,19 @@
+{
+  "schemaVersion": "1",
+  "id": "base-core-v1",
+  "version": "0.1.0",
+  "domain": "general",
+  "promptSections": [
+    { "id": "core", "role": "system", "template": "Anda agent harness Pi. Kerjakan tugas dengan alat yang tersedia." }
+  ],
+  "toolPolicy": { "allowedTools": ["read", "bash", "edit", "write"] },
+  "workflow": { "steps": [{ "id": "s1", "action": "execute" }], "maxSteps": 30 },
+  "contextPolicy": { "maxContextTokens": 32768 },
+  "skillRefs": [],
+  "memorySnapshot": { "id": "none", "version": "0.0.0" },
+  "runtimeParameters": { "temperature": 0.2 },
+  "executionPolicyRef": { "id": "exec-policy", "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000" },
+  "codeModules": [],
+  "protectedCoreHash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "createdAt": "2026-12-12T00:00:00.000Z"
+}
