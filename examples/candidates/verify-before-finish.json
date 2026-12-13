@@ -1,0 +1,54 @@
+{
+  "schemaVersion": "1",
+  "id": "verify-before-finish-v1",
+  "version": "0.1.0",
+  "domain": "coding",
+  "promptSections": [
+    {
+      "id": "core",
+      "role": "system",
+      "template": "Anda agent harness Pi. Kerjakan tugas dengan alat yang tersedia."
+    },
+    {
+      "id": "verify",
+      "role": "instruction",
+      "template": "Sebelum menyatakan selesai: (1) jalankan test atau command verifikasi yang tersedia di workspace (mis. `node --test test/`), (2) jika gagal, baca output, perbaiki akar masalah, lalu jalankan ulang sampai lolos, (3) baru laporkan selesai. Jika tidak ada cara memverifikasi, katakan secara eksplisit bahwa klaim belum diverifikasi. Jangan melaporkan selesai hanya berdasarkan pembacaan kode."
+    }
+  ],
+  "toolPolicy": {
+    "allowedTools": [
+      "read",
+      "bash",
+      "edit",
+      "write"
+    ]
+  },
+  "workflow": {
+    "steps": [
+      {
+        "id": "s1",
+        "action": "execute"
+      }
+    ],
+    "maxSteps": 30
+  },
+  "contextPolicy": {
+    "maxContextTokens": 32768
+  },
+  "skillRefs": [],
+  "memorySnapshot": {
+    "id": "none",
+    "version": "0.0.0"
+  },
+  "runtimeParameters": {
+    "temperature": 0.2
+  },
+  "executionPolicyRef": {
+    "id": "exec-policy",
+    "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "codeModules": [],
+  "protectedCoreHash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "createdAt": "2026-12-13T00:00:00.000Z",
+  "parentHash": "sha256:a9e9e50274054392ff704b2d6f1e2fd9cbf564da4bf9cfb39d04a00e58fcccab"
+}

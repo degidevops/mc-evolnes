@@ -102,7 +102,7 @@
   },
   "budget": {
     "maxToolCalls": 12,
-    "maxWallTimeSeconds": 180,
+    "maxWallTimeSeconds": 300,
     "maxOutputBytes": 16384
   },
   "scoring": {

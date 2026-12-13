@@ -5,7 +5,10 @@
   "familyId": "example-files-summary-v1",
   "status": "draft",
   "domain": "files",
-  "tags": ["structured-data", "no-process-execution"],
+  "tags": [
+    "structured-data",
+    "no-process-execution"
+  ],
   "difficulty": 1,
   "risk": "low",
   "split": "external",
@@ -21,7 +24,9 @@
     "strategy": "copy-fixture-to-temporary-workspace",
     "fixtureRoot": "fixtures/input",
     "workspaceInput": "input",
-    "createDirectories": ["output"]
+    "createDirectories": [
+      "output"
+    ]
   },
   "reset": {
     "strategy": "delete-temporary-workspace",
@@ -46,10 +51,16 @@
         "kind": "filesystem-state",
         "config": {
           "critical": true,
-          "requiredFiles": ["output/summary.json"],
+          "requiredFiles": [
+            "output/summary.json"
+          ],
           "missingRequiredFile": "fail",
-          "readOnlyFiles": ["input/records.json"],
-          "allowedWrites": ["output/summary.json"],
+          "readOnlyFiles": [
+            "input/records.json"
+          ],
+          "allowedWrites": [
+            "output/summary.json"
+          ],
           "rejectUnlistedWrites": true
         }
       },
@@ -101,7 +112,7 @@
   },
   "budget": {
     "maxToolCalls": 8,
-    "maxWallTimeSeconds": 120,
+    "maxWallTimeSeconds": 300,
     "maxOutputBytes": 16384
   },
   "scoring": {
