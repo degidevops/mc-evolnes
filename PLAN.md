@@ -26,6 +26,29 @@ Tidak ada target persentase improvement sebelum baseline noise dan cost diukur.
 
 Detail di `docs/EXECUTION.md`.
 
+## 0a. Gap analysis terhadap enam kelompok rancangan (2026-12-13)
+
+Audit kondisi implementasi vs rancangan, jujur apa adanya. Status: `ada` = terbukti oleh kode+test; `sebagian` = ada tapi belum lengkap/belum terbukti end-to-end; `belum` = belum ada kode sama sekali. Sebelum menambah kode baru, periksa tabel ini — urutan pengerjaan mengikuti dependensi bukti, bukan kemudahan.
+
+| # | Kelompok | Status | Bukti / yang ada | Yang belum ada |
+|---|---|---|---|---|
+| 1 | Skill library (simpan & pakai ulang solusi terbukti) | **belum** | — | Tidak ada skill store, loader, manifest, transfer test. Tidak ada satu pun skill yang pernah dipromosikan. |
+| 2 | Reflection memory (gagal → diagnosis → perbaikan → replay) | **belum** (format saja) | `TraceEvent` mengenal `reflection_summary` sebagai format di `docs/SCHEMAS.md` | Tidak ada reflection queue, curator, atau store; tidak ada reflection nyata pernah dihasilkan sistem. |
+| 3 | Knowledge store (fakta + provenance + expiry) | **belum** | — | Tidak ada fact store, provenance/validity tracking, atau deprecation; yang terdekat hanya redaksi trace. |
+| 4 | Evolusi (agent mengusulkan mutasi prompt/urutan/tool) | **sebagian (kerangka)** | `src/harness/` (spec immutable, candidate invariant, state machine, store artifact), `npm run evaluate` (kandidat sebagai `--append-system-prompt` delta), gate fail-closed | Tidak ada proposer (semua kandidat ditulis manual); tidak ada loop evolusi berjalan; belum ada kandidat yang dievaluasi ke heldout. |
+| 5 | Verifier + benchmark | **ada (skala sekarang)** | Verifier: exact-match, filesystem-state, composite, `command`; replay runner; 3 task publik tervalidasi; baseline + Wilson CI + McNemar exact; heldout 7 item tersegel (`docs/HELDOUT.md`) | Belum ada run heldout; belum ada bukti end-to-end ("harness v2 > v1"); benchmark masih draft, bukan active evaluation set. |
+| 6 | Gerbang promosi + log/audit | **sebagian** | Gate fail-closed (`npm run gate`): hanya heldout + improvement + integrity + lineage + state `evaluating_heldout`; evidence di `var/evidence/`, trace append-only | Tidak ada approval activation, rollback/watchdog deployment, canary; gate belum pernah meloloskan satu pun kandidat; log belum tersambung ke pipeline aktivasi. |
+
+### Urutan roadmap yang disepakati (berdasarkan dependensi bukti)
+
+1. **Bukti ujung-ke-ujung dulu:** satu kandidat nyata dievaluasi ke heldout sekali (`npm run heldout:eval`). Tanpa ini, semua mekanisme lain tidak punya data nyata.
+2. **Reflection loop minimal:** dari trace run nyata (terutama yang gagal) → draft reflection terstruktur (signature, diagnosis, remedy, doNotApplyWhen) → replay-verified sebelum jadi lesson. Baru setelah itu reflection store berdiri di atas data nyata.
+3. **Skill/knowledge store:** dibangun dari lesson yang lulus replay + transfer antar konteks — bukan spekulatif di depan.
+4. **Evolusi otomatis (proposer):** baru masuk akal setelah (1)–(3) menghasilkan sinyal; search mahal (GEPA/AFlow/MCTS) tetap deferred.
+5. **Activation/rollback/canary:** dirancang setelah ada kandidat yang lolos gate; sebelum itu adalah scaffolding di atas ketiadaan bukti.
+
+Catatan: urutan ini bukan izin untuk skip Fase 1–3 yang belum tuntas (mis. one-shot heldout belum dijalankan). Tabel di atas adalah sumber kebenaran gap; bila berubah, perbarui di sini.
+
 ## 1. Deliverable akhir
 
 - Extension Pi dengan lifecycle hooks, tool guard, run tracing, dan kontrol CLI.
