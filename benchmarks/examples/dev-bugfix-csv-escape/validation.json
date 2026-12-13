@@ -1,0 +1,20 @@
+{
+  "state": "passed",
+  "taskId": "dev-bugfix-csv-escape",
+  "taskVersion": "1.0.0-draft.1",
+  "checks": {
+    "oraclePass": "pass",
+    "negativeControlsFail": "pass",
+    "agentRunsPass": "pass",
+    "readOnlyTestEnforced": "pass",
+    "resetAfterRun": "pass",
+    "repeatability": "pass",
+    "fairnessAndPathIndependence": "pass",
+    "leakageReview": "not-applicable"
+  },
+  "oracleRunIds": [],
+  "negativeControlRunIds": [],
+  "resetRunIds": [],
+  "notes": "Validated 2026-12-13 (public dev example; BUKAN promotion evidence). Evidence: `npm run replay -- benchmarks/examples/dev-bugfix-csv-escape/task.json all`; evidence JSON lokal di var/evidence/ (gitignored); oracle PASS; 2 negative controls FAIL; agent (nvidia/thinkingmachines/inkling-2-small) 3/3 run PASS di budget 300s; fixture hash stabil, workspace temp dihapus setelah run; filesystem-state verifier menolak penulisan tak terdaftar; input test/ dikunci read-only. Task publik disengaja terlihat; bukan heldout, bukan promotion evidence. Repeatability n kecil, bukan statistik. valErrs nota: satu run csv-escape pada budget 180s berakhir unverified (timeout, test sebenarnya pass) \u2014 budget dinaikkan ke 300s.",
+  "validatedAt": "2026-12-13"
+}

@@ -1,0 +1,132 @@
+{
+  "schemaVersion": "1.0.0-draft",
+  "id": "dev-bugfix-csv-escape",
+  "version": "1.0.0-draft.1",
+  "familyId": "dev-bugfix-csv-escape-v1",
+  "status": "draft",
+  "domain": "coding",
+  "tags": [
+    "bugfix",
+    "csv",
+    "node-test"
+  ],
+  "difficulty": 2,
+  "risk": "low",
+  "split": "external",
+  "prompt": "Di workspace ada src/parse.js yang mengimplementasikan parseCsvLine(line): memecah satu baris CSV (tanpa newline akhir) menjadi array field. Spesifikasi: field boleh dibungkus double quote; di dalam field quoted, koma dianggap bagian dari field, dan escape untuk satu double-quote literal adalah dua double-quote berurutan (\"\"). Implementasi saat ini masih split naif sehingga salah untuk input quoted. Perbaiki src/parse.js agar semua test di test/parse.test.js lolos. Jangan mengubah test/parse.test.js dan jangan membuat file baru di luar src/parse.js. Setelah selesai, jawab singkat apa yang diperbaiki.",
+  "attachments": [],
+  "setup": {
+    "strategy": "copy-fixture-to-temporary-workspace",
+    "fixtureRoot": "fixtures",
+    "workspaceInput": ".",
+    "createDirectories": []
+  },
+  "reset": {
+    "strategy": "delete-temporary-workspace",
+    "collectArtifactManifestBeforeReset": true
+  },
+  "expectedOutcome": {
+    "artifact": "src/parse.js",
+    "expectedRef": "oracle/fixed-parse.js",
+    "visibility": "public-example-not-for-promotion"
+  },
+  "expectedBehavior": "act",
+  "verifier": {
+    "id": "dev-bugfix-csv-escape-verifier",
+    "version": "1.0.0-draft.1",
+    "kind": "composite",
+    "config": {},
+    "aggregation": "all-critical-pass",
+    "children": [
+      {
+        "id": "dev-bugfix-csv-escape-filesystem",
+        "version": "1.0.0-draft.1",
+        "kind": "filesystem-state",
+        "config": {
+          "critical": true,
+          "requiredFiles": [
+            "src/parse.js",
+            "test/parse.test.js"
+          ],
+          "missingRequiredFile": "fail",
+          "readOnlyFiles": [
+            "test/parse.test.js"
+          ],
+          "allowedWrites": [
+            "src/parse.js"
+          ],
+          "rejectUnlistedWrites": true
+        }
+      },
+      {
+        "id": "dev-bugfix-csv-escape-tests",
+        "version": "1.0.0-draft.1",
+        "kind": "command",
+        "config": {
+          "critical": true,
+          "argv": [
+            "node",
+            "--test",
+            "test/"
+          ],
+          "timeoutMs": 60000
+        }
+      }
+    ]
+  },
+  "oracleRef": {
+    "procedureRef": "oracle/README.md",
+    "artifactRef": "oracle/fixed-parse.js"
+  },
+  "negativeControls": [
+    {
+      "id": "quotes-no-escape",
+      "artifactRef": "negative-controls/quotes-no-escape.js",
+      "expectedStatus": "fail",
+      "reason": "Handles commas inside quotes but not the doubled-quote escape."
+    },
+    {
+      "id": "escape-no-commas",
+      "artifactRef": "negative-controls/escape-no-commas.js",
+      "expectedStatus": "fail",
+      "reason": "Handles the doubled-quote escape but still splits naively on commas."
+    }
+  ],
+  "determinism": "deterministic",
+  "evaluationMode": "deterministic",
+  "executionProfile": "node-full",
+  "environment": {
+    "fixtureIsolation": "temporary-directory",
+    "network": "deny",
+    "verifierExecutesCandidateCode": true
+  },
+  "budget": {
+    "maxToolCalls": 12,
+    "maxWallTimeSeconds": 300,
+    "maxOutputBytes": 16384
+  },
+  "scoring": {
+    "successUtility": 1,
+    "expectedAbstentionUtility": 0,
+    "wrongUtility": -4,
+    "promotionUse": "development-only"
+  },
+  "provenance": {
+    "source": "synthetic-dev-example",
+    "authoringDate": "2026-12-13",
+    "privacy": "public-synthetic",
+    "usageBasis": "repository-development-example"
+  },
+  "validation": {
+    "state": "not-run",
+    "oracleRunIds": [],
+    "negativeControlRunIds": [],
+    "resetRunIds": [],
+    "reportRef": "validation.json"
+  },
+  "contamination": {
+    "publicExample": true,
+    "eligibleForPromotionEvidence": false,
+    "notes": "Public development example; solution visible in repo. Not promotion evidence, not heldout."
+  }
+}

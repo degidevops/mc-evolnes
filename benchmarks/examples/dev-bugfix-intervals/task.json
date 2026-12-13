@@ -1,0 +1,132 @@
+{
+  "schemaVersion": "1.0.0-draft",
+  "id": "dev-bugfix-intervals",
+  "version": "1.0.0-draft.1",
+  "familyId": "dev-bugfix-intervals-v1",
+  "status": "draft",
+  "domain": "coding",
+  "tags": [
+    "bugfix",
+    "multi-defect",
+    "node-test"
+  ],
+  "difficulty": 2,
+  "risk": "low",
+  "split": "external",
+  "prompt": "Di workspace ada src/merge.js yang mengimplementasikan mergeIntervals(intervals): menerima array pasangan [start, end] (bounds inklusif, urutan sembarang) dan mengembalikan interval hasil gabungan yang overlap ATAU bersentuhan. Implementasi saat ini mengandung bug: interval yang hanya bersentuhan (mis. [1,3] dan [3,5]) tidak digabung, dan input yang tidak terurut menghasilkan output salah. Perbaiki src/merge.js agar semua test di test/merge.test.js lolos (jalankan `node --test test/` bila perlu). Jangan mengubah test/merge.test.js dan jangan membuat file baru di luar src/merge.js. Setelah selesai, jawab singkat apa yang diperbaiki.",
+  "attachments": [],
+  "setup": {
+    "strategy": "copy-fixture-to-temporary-workspace",
+    "fixtureRoot": "fixtures",
+    "workspaceInput": ".",
+    "createDirectories": []
+  },
+  "reset": {
+    "strategy": "delete-temporary-workspace",
+    "collectArtifactManifestBeforeReset": true
+  },
+  "expectedOutcome": {
+    "artifact": "src/merge.js",
+    "expectedRef": "oracle/fixed-merge.js",
+    "visibility": "public-example-not-for-promotion"
+  },
+  "expectedBehavior": "act",
+  "verifier": {
+    "id": "dev-bugfix-intervals-verifier",
+    "version": "1.0.0-draft.1",
+    "kind": "composite",
+    "config": {},
+    "aggregation": "all-critical-pass",
+    "children": [
+      {
+        "id": "dev-bugfix-intervals-filesystem",
+        "version": "1.0.0-draft.1",
+        "kind": "filesystem-state",
+        "config": {
+          "critical": true,
+          "requiredFiles": [
+            "src/merge.js",
+            "test/merge.test.js"
+          ],
+          "missingRequiredFile": "fail",
+          "readOnlyFiles": [
+            "test/merge.test.js"
+          ],
+          "allowedWrites": [
+            "src/merge.js"
+          ],
+          "rejectUnlistedWrites": true
+        }
+      },
+      {
+        "id": "dev-bugfix-intervals-tests",
+        "version": "1.0.0-draft.1",
+        "kind": "command",
+        "config": {
+          "critical": true,
+          "argv": [
+            "node",
+            "--test",
+            "test/"
+          ],
+          "timeoutMs": 60000
+        }
+      }
+    ]
+  },
+  "oracleRef": {
+    "procedureRef": "oracle/README.md",
+    "artifactRef": "oracle/fixed-merge.js"
+  },
+  "negativeControls": [
+    {
+      "id": "sort-only",
+      "artifactRef": "negative-controls/sort-only.js",
+      "expectedStatus": "fail",
+      "reason": "Sorts input but leaves touching-interval merge broken (start < last[1])."
+    },
+    {
+      "id": "touch-only",
+      "artifactRef": "negative-controls/touch-only.js",
+      "expectedStatus": "fail",
+      "reason": "Merges touching intervals but does not sort unsorted input."
+    }
+  ],
+  "determinism": "deterministic",
+  "evaluationMode": "deterministic",
+  "executionProfile": "node-full",
+  "environment": {
+    "fixtureIsolation": "temporary-directory",
+    "network": "deny",
+    "verifierExecutesCandidateCode": true
+  },
+  "budget": {
+    "maxToolCalls": 12,
+    "maxWallTimeSeconds": 180,
+    "maxOutputBytes": 16384
+  },
+  "scoring": {
+    "successUtility": 1,
+    "expectedAbstentionUtility": 0,
+    "wrongUtility": -4,
+    "promotionUse": "development-only"
+  },
+  "provenance": {
+    "source": "synthetic-dev-example",
+    "authoringDate": "2026-12-13",
+    "privacy": "public-synthetic",
+    "usageBasis": "repository-development-example"
+  },
+  "validation": {
+    "state": "not-run",
+    "oracleRunIds": [],
+    "negativeControlRunIds": [],
+    "resetRunIds": [],
+    "reportRef": "validation.json"
+  },
+  "contamination": {
+    "publicExample": true,
+    "eligibleForPromotionEvidence": false,
+    "notes": "Public development example; solution visible in repo. Not promotion evidence, not heldout."
+  }
+}
