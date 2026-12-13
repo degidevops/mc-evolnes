@@ -95,3 +95,11 @@ Tidak ada silent fallback ke host. Declarative/WASM execution dibedakan dari arb
 - Fase 5–7 adalah draft/deferred sampai vertical slice dan Fase 0–4 terbukti.
 
 Mulai dari [PLAN.md](PLAN.md), lalu baca aturan kontribusi di [AGENTS.md](AGENTS.md).
+
+### Evaluasi kandidat (deskriptif)
+
+```sh
+npm run evaluate -- "benchmarks/examples/*/task.json" examples/candidates/verify-before-finish.json --runs 3
+```
+
+Satu path task.json → laporan single-task (lama); glob → laporan agregat multi-task dengan Wilson CI per task dan McNemar pooled. Deskriptif saja, bukan gate/promosi.
