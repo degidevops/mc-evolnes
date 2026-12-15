@@ -59,7 +59,12 @@ export default function mcEvolnes(pi: ExtensionAPI) {
       executionPolicyHash: executionPolicyHash(resolve(ctx.cwd)),
       budgets: {},
     });
-    ctx.ui.setStatus("mc-evolnes", `fase-1 trace ${recorder.runId?.slice(0, 16) ?? "?"}`);
+    // Tidak ada indikator UI secara default: perekaman trace harus berjalan
+    // di latar belakang tanpa mengganggu. Tampilkan HANYA bila diminta eksplisit
+    // via MC_EVOLNES_DEBUG_STATUS=1.
+    if (process.env["MC_EVOLNES_DEBUG_STATUS"] === "1") {
+      ctx.ui.setStatus("mc-evolnes", `fase-1 trace ${recorder.runId?.slice(0, 16) ?? "?"}`);
+    }
   });
 
   pi.on("session_shutdown", async () => {
