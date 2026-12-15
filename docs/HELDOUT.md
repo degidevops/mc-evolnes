@@ -44,6 +44,12 @@ DICATAT SEBAGAI KELEMAHAN: heldout v1 ini membatasi overfit terhadap
 tugas-tugas spesifik ini, bukan bukti umum. Jangan pakai hasil v1 untuk
 klaim promosi tanpa menambah item independen (Track B, §6).
 
+## 2a. Pemakaian pertama (2026-12-15)
+
+`heldout:eval` pertama dijalankan 2026-12-15 untuk kandidat `verify-before-finish-v1` (append-system-prompt delta), 1 run/item/arm, report `var/evidence/heldout-eval-verify-before-finish-v1-2026-12-15T07-07-12-651Z.json`: **7/7 pass baseline, 7/7 pass candidate, 0 discordant, McNemar p=1**. Heldout v1 (sintetis, dibuat model yang sama) TERBUKTI jenuh untuk model ini — tidak dapat membedakan kandidat prompt kecil. Heldout v1 kini KONSUMSI untuk kandidat ini (one-shot); kandidat lain tidak boleh memakai v1 lagi — item baru (Track B §6) wajib dibuat untuk evaluasi berikutnya. Hasil ini BUKAN bukti korektifitas kandidat maupun alasan promosi; gate tetap menolak (improvement=0).
+
+Bug terkait (diperbaiki sebelum run): `runReplayTask` sejak Fase 2 mensyaratkan `expectedOutcome.artifact` bahkan di mode agent — `heldout:eval` tidak pernah bisa berjalan sebelum fix ini (crash sebelum satu pun run).
+
 ## 3. Menambah item baru
 
 1. Buat direktori task (format sama dengan `benchmarks/examples/*`):
