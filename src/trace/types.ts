@@ -49,7 +49,12 @@ export interface TraceEvent {
   redactionVersion: string;
 }
 
-export type RunTermination = "settled" | "aborted" | "timeout" | "crash" | "running";
+/**
+ * "crash" = dihentikan paksa tanpa akhir yang bersih (mis. proses mati / kill).
+ * "closed" = sesi Pi berakhir tanpa agent_settled (quit/reload/new/resume/fork);
+ *            bukan crash — sekadar tidak ada yang settle.
+ */
+export type RunTermination = "settled" | "aborted" | "timeout" | "crash" | "running" | "closed";
 export type Arm = "baseline" | "candidate";
 export type DeploymentMode = "offline" | "shadow" | "canary" | "production";
 

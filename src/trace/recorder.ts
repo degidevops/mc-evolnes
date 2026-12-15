@@ -36,6 +36,42 @@ function sha256(text: string): string {
   return `sha256:${createHash("sha256").update(text).digest("hex")}`;
 }
 
+/**
+ * Ambil cuplikan teks error dari `result` tool (format pi: `content: [{type:"text", text}]`).
+ * Tail yang diambil — baris error biasanya di akhir (mis. "Command exited with code N").
+ * Hasilnya masih lewat redaktur store; ini hanya pembatasan ukuran.
+ */
+const ERROR_EXCERPT_MAX = 1500;
+
+export function extractErrorExcerpt(result: unknown): string | undefined {
+  if (result == null) return undefined;
+  let text: string | undefined;
+  if (typeof result === "string") {
+    text = result;
+  } else if (typeof result === "object") {
+    const content = (result as { content?: unknown }).content;
+    if (Array.isArray(content)) {
+      const parts = content
+        .map((p) =>
+          p && typeof p === "object" && "text" in p && typeof (p as { text?: unknown }).text === "string"
+            ? (p as { text: string }).text
+            : "",
+        )
+        .filter((s) => s.length > 0);
+      if (parts.length > 0) text = parts.join("\n");
+    }
+    if (!text) {
+      try {
+        text = JSON.stringify(result);
+      } catch {
+        return undefined;
+      }
+    }
+  }
+  if (!text) return undefined;
+  return text.length > ERROR_EXCERPT_MAX ? `…[truncated]${text.slice(-ERROR_EXCERPT_MAX)}` : text;
+}
+
 /** Hash stabil untuk "belum ada yang di-resolve" — bukan hash genome sungguhan. */
 export const UNRESOLVED_HASHES = {
   genome: sha256("mc-evolnes:genome:unresolved"),
@@ -170,15 +206,17 @@ export class TraceRecorder {
     });
   }
 
-  recordToolExecutionEnd(toolName: string, toolCallId: string, isError: boolean, durationMs?: number): void {
+  recordToolExecutionEnd(toolName: string, toolCallId: string, isError: boolean, durationMs?: number, result?: unknown): void {
     this.safe(() => {
       if (isError) this.toolErrors += 1;
       if (!this.run) return;
+      const excerpt = isError ? extractErrorExcerpt(result) : undefined;
       this.store.appendEvent(this.run.runId, "tool_execution_end", {
         toolName,
         toolCallId,
         isError,
         ...(durationMs !== undefined ? { durationMs } : {}),
+        ...(excerpt ? { errorExcerpt: excerpt } : {}),
       });
     });
   }
@@ -203,7 +241,7 @@ export class TraceRecorder {
   }
 
   /** Tutup run; idempoten. Status outcome Fase 1 selalu "unverified" (belum ada verifier). */
-  finalize(termination: "settled" | "aborted" | "timeout" | "crash"): void {
+  finalize(termination: "settled" | "aborted" | "timeout" | "crash" | "closed"): void {
     this.safe(() => {
       if (!this.run) return;
       const outcome: TaskOutcome = {

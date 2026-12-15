@@ -493,7 +493,9 @@ interface RunEnvelope {
   budgets: Budget;
   startedAt: ISOTimestamp;
   endedAt?: ISOTimestamp;
-  termination: "settled" | "aborted" | "timeout" | "crash" | "running";
+  // "crash" = dihentikan paksa tanpa akhir bersih (proses mati/kill);
+  // "closed" = sesi Pi berakhir tanpa agent_settled (quit/reload/new/resume/fork) — normal, bukan crash.
+  termination: "settled" | "aborted" | "timeout" | "crash" | "running" | "closed";
 }
 
 interface TraceEvent {

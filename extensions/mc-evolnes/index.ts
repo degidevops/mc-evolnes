@@ -80,8 +80,9 @@ export default function mcEvolnes(pi: ExtensionAPI) {
 
   pi.on("session_shutdown", async () => {
     // agent_settled seharusnya sudah finalize; finalize() idempoten.
-    // Kalau sesi berakhir tanpa settle, tandai crash — jangan biarkan "running" selamanya.
-    recorder?.finalize("crash");
+    // Sesi berakhir tanpa settle (quit/reload/new/resume/fork) BUKAN crash —
+    // tandai "closed" agar metrik tidak terkontaminasi sesi yang berakhir normal.
+    recorder?.finalize("closed");
   });
 
   pi.on("tool_call", async (event) => {
@@ -99,8 +100,8 @@ export default function mcEvolnes(pi: ExtensionAPI) {
   });
 
   pi.on("tool_execution_end", async (event) => {
-    const e = event as { toolCallId: string; toolName: string; isError: boolean; durationMs?: number };
-    recorder?.recordToolExecutionEnd(e.toolName, e.toolCallId, Boolean(e.isError), e.durationMs);
+    const e = event as { toolCallId: string; toolName: string; isError: boolean; durationMs?: number; result?: unknown };
+    recorder?.recordToolExecutionEnd(e.toolName, e.toolCallId, Boolean(e.isError), e.durationMs, e.result);
   });
 
   pi.on("message_end", async (event) => {

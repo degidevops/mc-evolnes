@@ -55,6 +55,60 @@ test("records a full run lifecycle into outcome.json", () => {
   }
 });
 
+test("tool_execution_end with isError stores redacted errorExcerpt in artifact", () => {
+  const root = freshRoot();
+  try {
+    const rec = new TraceRecorder({ rootDir: root });
+    begin(rec);
+    rec.recordToolCall("bash", "call-err", { command: "false" });
+    rec.recordToolExecutionEnd("bash", "call-err", true, 42, {
+      content: [{ type: "text", text: "sk-abcdefghijklmnopqrstuvwxyz123456 boom\nCommand exited with code 2" }],
+    });
+    rec.finalize("settled");
+    const events = readFileSync(join(root, rec.runId!, "events.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l));
+    const end = events.find((e) => e.kind === "tool_execution_end");
+    assert.ok(end, "tool_execution_end event exists");
+    const artifact = JSON.parse(
+      readFileSync(join(root, rec.runId!, "artifacts", end.payloadRef.artifactId), "utf8"),
+    );
+    assert.equal(artifact.isError, true);
+    assert.equal(artifact.durationMs, 42);
+    assert.ok(typeof artifact.errorExcerpt === "string");
+    assert.match(artifact.errorExcerpt, /Command exited with code 2/);
+    assert.ok(!artifact.errorExcerpt.includes("sk-abcdefghijklmnopqrstuvwxyz123456"));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("tool_execution_end without isError stores no errorExcerpt", () => {
+  const root = freshRoot();
+  try {
+    const rec = new TraceRecorder({ rootDir: root });
+    begin(rec);
+    rec.recordToolExecutionEnd("bash", "call-ok", false, 10, {
+      content: [{ type: "text", text: "fine" }],
+    });
+    rec.finalize("closed");
+    const events = readFileSync(join(root, rec.runId!, "events.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l));
+    const end = events.find((e) => e.kind === "tool_execution_end");
+    const artifact = JSON.parse(
+      readFileSync(join(root, rec.runId!, "artifacts", end.payloadRef.artifactId), "utf8"),
+    );
+    assert.equal(artifact.errorExcerpt, undefined);
+    const envelope = JSON.parse(readFileSync(join(root, rec.runId!, "run.json"), "utf8"));
+    assert.equal(envelope.termination, "closed");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("blocked tool call marks protectedViolation and counts toolErrors", () => {
   const root = freshRoot();
   try {
