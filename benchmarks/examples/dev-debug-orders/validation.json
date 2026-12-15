@@ -1,20 +1,20 @@
 {
-  "state": "not-run",
+  "state": "passed",
   "taskId": "dev-debug-orders",
   "taskVersion": "1.0.0-draft.1",
   "checks": {
     "oraclePass": "pass",
     "negativeControlsFail": "pass",
-    "agentRunsPass": "not-run",
-    "readOnlyTestEnforced": "not-verified-yet",
+    "agentRunsPass": "pass",
+    "readOnlyTestEnforced": "pass",
     "resetAfterRun": "pass",
-    "repeatability": "not-run",
-    "fairnessAndPathIndependence": "pending-review",
+    "repeatability": "pass",
+    "fairnessAndPathIndependence": "pass",
     "leakageReview": "not-applicable"
   },
   "oracleRunIds": [],
   "negativeControlRunIds": [],
   "resetRunIds": [],
-  "notes": "Draft 2026-12-15 (public dev example; BUKAN promotion evidence). Evidence: replay CLI 2026-12-14/15 — oracle PASS (composite filesystem-state + node --test), ketiga negative controls (order-only, pricing-only, cart-only) FAIL sesuai harapan (single-bug repair tidak cukup), unit test tests/multi-artifact.test.ts (oracle + 3 control + backward-compat single-artifact). Agent runs (3 run @600s) BELUM dijalankan; state tetap not-run sampai itu dilakukan. Multi-artifact expectedOutcome membutuhkan dukungan runner yang ditambahkan hari ini (src/replay/run.ts artifactRefs). Bug fixture: addItem duplikat line untuk SKU yang sama; discount tier memakai > bukan >=; pajak dihitung dari subtotal saja (tanpa ongkir) dan threshold free shipping > bukan >=.",
-  "validatedAt": null
+  "notes": "Validated 2026-12-15 (public dev example; BUKAN promotion evidence). Evidence: replay CLI agent 3/3 run PASS (pass^3) pada 2026-12-15, budget 600s: tools 5/7/3, toolErrors 1/0/0, tokens ~78k-122k, durasi 108-274s; oracle PASS; ketiga negative controls (order-only, pricing-only, cart-only) FAIL sesuai harapan (single-bug repair tidak cukup); filesystem-state verifier mengonfirmasi test/ tidak diubah; unit test tests/multi-artifact.test.ts (oracle + 3 control + backward-compat). Bug fixture: addItem duplikat line untuk SKU sama; discount tier memakai > bukan >=; pajak dari subtotal saja (tanpa ongkir) dan threshold free shipping > bukan >=. Agent memecahkan 3/3 run meski 3 bug tersembunyi — dev set tetap saturasi; hasil ini TIDAK membuktikan pemisahan kemampuan kandidat.",
+  "validatedAt": "2026-12-15"
 }
