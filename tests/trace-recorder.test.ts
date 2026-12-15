@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { TraceRecorder, MAX_VERIFICATION_CONTINUATIONS } from "../src/trace/recorder.js";
@@ -109,6 +109,58 @@ test("tool_execution_end without isError stores no errorExcerpt", () => {
   }
 });
 
+test("agent_settled finalizes the run; the next prompt opens a NEW run instead of dropping events", () => {
+  const root = freshRoot();
+  try {
+    const rec = new TraceRecorder({ rootDir: root });
+    begin(rec);
+    const firstRun = rec.runId;
+    rec.recordPrompt("prompt pertama");
+    rec.recordToolCall("bash", "c1", { command: "true" });
+    rec.finalize("settled"); // == agent_settled
+    rec.recordPrompt("prompt kedua"); // sesi yang sama, agent jalan lagi
+    rec.recordToolCall("bash", "c2", { command: "true" });
+    rec.finalize("settled");
+    const runs = readdirSync(root).filter((f) => f.startsWith("run_"));
+    assert.equal(runs.length, 2, "satu sesi Pi menghasilkan dua run (satu per agent run)");
+    assert.ok(firstRun);
+    const firstArtifacts = readdirSync(join(root, firstRun!, "artifacts")).map((f) =>
+      readFileSync(join(root, firstRun!, "artifacts", f), "utf8"),
+    ).join("\n");
+    assert.ok(firstArtifacts.includes("prompt pertama"), "run pertama memuat prompt pertama");
+    const second = runs.find((r) => r !== firstRun)!;
+    const secondArtifacts = readdirSync(join(root, second, "artifacts")).map((f) =>
+      readFileSync(join(root, second, "artifacts", f), "utf8"),
+    ).join("\n");
+    assert.ok(secondArtifacts.includes("prompt kedua"), "prompt setelah settle harus terekam di run baru");
+    assert.equal(
+      JSON.parse(readFileSync(join(root, second, "run.json"), "utf8")).termination,
+      "settled",
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("close() finalizes as closed and never reopens a run", () => {
+  const root = freshRoot();
+  try {
+    const rec = new TraceRecorder({ rootDir: root });
+    begin(rec);
+    rec.recordPrompt("hello");
+    rec.close();
+    rec.recordPrompt("after close");
+    const runs = readdirSync(root).filter((f) => f.startsWith("run_"));
+    assert.equal(runs.length, 1);
+    const envelope = JSON.parse(readFileSync(join(root, runs[0]!, "run.json"), "utf8"));
+    assert.equal(envelope.termination, "closed");
+    const events = readFileSync(join(root, runs[0]!, "events.jsonl"), "utf8");
+    assert.ok(!events.includes("after close"));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("blocked tool call marks protectedViolation and counts toolErrors", () => {
   const root = freshRoot();
   try {
@@ -132,8 +184,9 @@ test("recorder never throws when the store fails", () => {
     const errors: unknown[] = [];
     const rec = new TraceRecorder({ rootDir: root, onError: (e) => errors.push(e) });
     begin(rec);
-    rec.finalize("settled");
-    // append setelah finalize pasti melempar di dalam store; recorder harus menelan error
+    rec.recordPrompt("prompt pertama");
+    // Paksa kegagalan store: hapus direktori run, lalu append lagi.
+    rmSync(join(root, rec.runId!), { recursive: true, force: true });
     rec.recordPrompt("x");
     rec.recordToolCall("bash", "c1", {});
     rec.recordModelOutput(undefined, undefined, "boom");
@@ -177,8 +230,9 @@ test("default onError never throws and writes errors.log inside rootDir", () => 
   try {
     const rec = new TraceRecorder({ rootDir: root });
     begin(rec);
-    rec.finalize("settled");
-    // appendEvent setelah finalize harus gagal di dalam recorder tanpa melempar
+    rec.recordPrompt("prompt pertama");
+    // appendEvent gagal di dalam recorder (run dir dihapus) tanpa melempar
+    rmSync(join(root, rec.runId!), { recursive: true, force: true });
     rec.recordToolCall("bash", "t1", { command: "true" });
     const log = readFileSync(join(root, "errors.log"), "utf8");
     assert.ok(log.length > 0);

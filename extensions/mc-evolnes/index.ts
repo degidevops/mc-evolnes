@@ -79,10 +79,10 @@ export default function mcEvolnes(pi: ExtensionAPI) {
   });
 
   pi.on("session_shutdown", async () => {
-    // agent_settled seharusnya sudah finalize; finalize() idempoten.
+    // agent_settled seharusnya sudah finalize (per agent run); close() idempoten.
     // Sesi berakhir tanpa settle (quit/reload/new/resume/fork) BUKAN crash —
-    // tandai "closed" agar metrik tidak terkontaminasi sesi yang berakhir normal.
-    recorder?.finalize("closed");
+    // ditandai "closed" dan tidak membuka run baru lagi.
+    recorder?.close();
   });
 
   pi.on("tool_call", async (event) => {

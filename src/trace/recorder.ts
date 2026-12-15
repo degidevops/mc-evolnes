@@ -2,9 +2,15 @@
  * TraceRecorder — jembatan antara hook Pi dan TraceStore.
  *
  * Semua method bersifat fail-safe: kegagalan internal TIDAK pernah dilempar
- * ke Pi; error dikirim ke `onError` (default: stderr) dan ekstensi tetap jalan.
- * Verifikasi belum ada di Fase 1, jadi status outcome selalu "unverified" dan
- * continuation guard disiapkan tetapi belum meminta continuation.
+ * ke Pi; error dikirim ke `onError` (default: errors.log di rootDir) dan
+ * ekstensi tetap jalan.
+ *
+ * Satu Pi session bisa berisi BANYAK agent run (user mengirim prompt berkali-
+ * kali). agent_settled menandai akhir satu agent run, bukan akhir session.
+ * Karena itu finalize() menutup run saat ini, dan aktivitas pertama sesudah
+ * finalize membuka run BARU (run_<ts>_<rand> baru) alih-alih membuang event
+ * atau menambahkannya ke run yang sudah final (yang ditolak store).
+ * session_shutdown memanggil close(): final "closed" dan tidak membuka run baru lagi.
  */
 
 import { createHash } from "node:crypto";
@@ -116,6 +122,9 @@ export class TraceRecorder {
   private modelCalls = 0;
   private verificationContinuations = 0;
   private startedMonotonic = 0;
+  private finalInput?: BeginRunInput;
+  private finalized = false;
+  private closedDown = false;
 
   constructor(options: RecorderOptions) {
     this.store = new TraceStore(options.rootDir);
@@ -149,33 +158,67 @@ export class TraceRecorder {
 
   beginRun(input: Omit<BeginRunInput, "piVersion" | "environmentHash"> & { piVersion?: string; environmentHash?: string }): void {
     this.safe(() => {
-      if (this.run) return; // satu run per sesi extension
-      this.run = this.store.beginRun({
+      if (this.run && !this.finalized) return; // run masih aktif — jangan ganda
+      this.beginNewRun({
         ...input,
         piVersion: input.piVersion ?? piVersion(),
         environmentHash: input.environmentHash ?? environmentHash(),
       });
-      this.startedMonotonic = Date.now();
     });
+  }
+
+  private resetCounters(): void {
+    this.toolCalls = 0;
+    this.toolErrors = 0;
+    this.blockedToolCalls = 0;
+    this.tokens = 0;
+    this.cost = 0;
+    this.messages = 0;
+    this.modelCalls = 0;
+    this.verificationContinuations = 0;
+  }
+
+  private beginNewRun(input: BeginRunInput): void {
+    this.finalInput = input;
+    this.resetCounters();
+    this.run = this.store.beginRun(input);
+    this.startedMonotonic = Date.now();
+    this.finalized = false;
+  }
+
+  /**
+   * Pastikan ada run aktif; buka run baru bila run sebelumnya sudah final
+   * (agent_settled) dan sesi belum ditutup. Mengembalikan undefined bila tidak
+   * bisa (closed atau belum pernah beginRun / kegagalan store).
+   */
+  private activate(): RunEnvelope | undefined {
+    if (this.run && !this.finalized) return this.run;
+    if (this.closedDown || !this.finalInput) return undefined;
+    const input = this.finalInput;
+    this.run = undefined;
+    this.safe(() => this.beginNewRun(input));
+    return this.run && !this.finalized ? this.run : undefined;
   }
 
   recordPrompt(text: string): void {
     this.safe(() => {
-      if (!this.run) return;
+      const active = this.activate();
+      if (!active) return;
       this.messages += 1;
-      this.store.appendEvent(this.run.runId, "prompt", { text }, { classification: "internal", pii: false });
+      this.store.appendEvent(active.runId, "prompt", { text }, { classification: "internal", pii: false });
     });
   }
 
   recordModelOutput(usage: AssistantUsage | undefined, stopReason?: string, errorMessage?: string): void {
     this.safe(() => {
-      if (!this.run) return;
+      const active = this.activate();
+      if (!active) return;
       this.modelCalls += 1;
       if (usage) {
         this.tokens += usage.totalTokens;
         this.cost += usage.costTotal;
       }
-      this.store.appendEvent(this.run.runId, "model_output", {
+      this.store.appendEvent(active.runId, "model_output", {
         modelCalls: this.modelCalls,
         usage: usage ?? null,
         stopReason: stopReason ?? null,
@@ -186,18 +229,20 @@ export class TraceRecorder {
 
   recordToolCall(toolName: string, toolCallId: string, input: unknown): void {
     this.safe(() => {
-      if (!this.run) return;
+      const active = this.activate();
+      if (!active) return;
       this.toolCalls += 1;
-      this.store.appendEvent(this.run.runId, "tool_call", { toolName, toolCallId, input });
+      this.store.appendEvent(active.runId, "tool_call", { toolName, toolCallId, input });
     });
   }
 
   recordToolBlocked(toolName: string, toolCallId: string, reason: string): void {
     this.safe(() => {
+      const active = this.activate();
+      if (!active) return;
       this.blockedToolCalls += 1;
       this.toolErrors += 1;
-      if (!this.run) return;
-      this.store.appendEvent(this.run.runId, "policy_decision", {
+      this.store.appendEvent(active.runId, "policy_decision", {
         toolName,
         toolCallId,
         decision: "block",
@@ -208,10 +253,11 @@ export class TraceRecorder {
 
   recordToolExecutionEnd(toolName: string, toolCallId: string, isError: boolean, durationMs?: number, result?: unknown): void {
     this.safe(() => {
+      const active = this.activate();
+      if (!active) return;
       if (isError) this.toolErrors += 1;
-      if (!this.run) return;
       const excerpt = isError ? extractErrorExcerpt(result) : undefined;
-      this.store.appendEvent(this.run.runId, "tool_execution_end", {
+      this.store.appendEvent(active.runId, "tool_execution_end", {
         toolName,
         toolCallId,
         isError,
@@ -223,8 +269,9 @@ export class TraceRecorder {
 
   recordError(message: string): void {
     this.safe(() => {
-      if (!this.run) return;
-      this.store.appendEvent(this.run.runId, "error", { message }, { classification: "internal", pii: false });
+      const active = this.activate();
+      if (!active) return;
+      this.store.appendEvent(active.runId, "error", { message }, { classification: "internal", pii: false });
     });
   }
 
@@ -265,6 +312,13 @@ export class TraceRecorder {
         finalArtifactRefs: [],
       };
       this.store.finalizeRun(this.run.runId, termination, outcome);
+      this.finalized = true;
     });
+  }
+
+  /** Tutup sesi permanen: finalize sebagai "closed" dan tolak run baru. */
+  close(): void {
+    this.closedDown = true;
+    this.finalize("closed");
   }
 }
