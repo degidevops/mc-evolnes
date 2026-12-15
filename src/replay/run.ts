@@ -159,7 +159,7 @@ export async function runReplayTask(opts: ReplayOptions): Promise<EvidenceReport
   };
   const artifactRel = taskRaw.expectedOutcome?.artifact;
   const artifactRels = taskRaw.expectedOutcome?.artifacts;
-  if (!artifactRel && !(artifactRels && artifactRels.length > 0)) {
+  if (opts.mode !== "agent" && !artifactRel && !(artifactRels && artifactRels.length > 0)) {
     throw new Error("task.json missing expectedOutcome.artifact (atau .artifacts)");
   }
 
