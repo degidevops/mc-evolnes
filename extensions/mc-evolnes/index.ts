@@ -2,7 +2,8 @@
  * mc-evolnes — Fase 1 (trace) extension.
  *
  * Exit criterion (PLAN.md Fase 1): trace per run tersimpan secara
- * append-only di <cwd>/var/traces/<runId>/ (override via MC_EVOLNES_TRACE_DIR).
+ * append-only di <XDG_DATA_HOME|~/.local/share>/mc-evolnes/traces/<project>-<hash>/<runId>/
+ * (override via MC_EVOLNES_TRACE_DIR). Tidak menulis apa pun ke cwd project.
  * Verifikasi belum ada: outcome ditandai "unverified" dan tidak ada
  * auto-promotion; continuation guard tersedia tetapi belum dipakai.
  *
@@ -16,8 +17,18 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
+import { homedir } from "node:os";
 import { guardToolCall, DEFAULT_PROTECTED_SEGMENTS } from "../../src/protected/tool-call-guard.js";
 import { TraceRecorder, UNRESOLVED_HASHES } from "../../src/trace/recorder.js";
+
+/** Trace default: global dir per project (bukan <cwd>/var/traces yang menabur ke setiap repo). */
+function defaultTraceRoot(cwd: string): string {
+  const dataHome = process.env["XDG_DATA_HOME"] ?? join(homedir(), ".local", "share");
+  const resolved = resolve(cwd);
+  const hash = createHash("sha256").update(resolved).digest("hex").slice(0, 16);
+  const slug = basename(resolved).replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 40) || "root";
+  return join(dataHome, "mc-evolnes", "traces", `${slug}-${hash}`);
+}
 
 function executionPolicyHash(cwd: string): string {
   try {
@@ -43,7 +54,7 @@ export default function mcEvolnes(pi: ExtensionAPI) {
   let recorder: TraceRecorder | undefined;
 
   pi.on("session_start", async (_event, ctx) => {
-    const root = process.env["MC_EVOLNES_TRACE_DIR"] ?? join(resolve(ctx.cwd), "var", "traces");
+    const root = process.env["MC_EVOLNES_TRACE_DIR"] ?? defaultTraceRoot(ctx.cwd);
     recorder = new TraceRecorder({ rootDir: root });
     const model = ctx.model
       ? { provider: ctx.model.provider, model: ctx.model.id }

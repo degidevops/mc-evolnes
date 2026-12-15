@@ -9,7 +9,7 @@
 
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { existsSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import os from "node:os";
 import { TraceStore, type BeginRunInput } from "./store.js";
@@ -83,7 +83,20 @@ export class TraceRecorder {
 
   constructor(options: RecorderOptions) {
     this.store = new TraceStore(options.rootDir);
-    this.onError = options.onError ?? ((err) => console.error("[mc-evolnes:trace]", err));
+    this.onError =
+      options.onError ??
+      ((err) => {
+        // Default: diam — jangan bocorkan error internal ke stderr/UI sesi.
+        // Tulis ke <rootDir>/errors.log (best-effort) untuk keperluan diagnosis.
+        try {
+          appendFileSync(
+            join(this.store.rootDir, "errors.log"),
+            `${new Date().toISOString()} ${(err as Error)?.stack ?? String(err)}\n`,
+          );
+        } catch {
+          /* never throw from the error path */
+        }
+      });
   }
 
   get runId(): string | undefined {

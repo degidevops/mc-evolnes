@@ -1,5 +1,6 @@
 /**
- * Append-only trace store rooted at a directory (default <cwd>/var/traces).
+ * Append-only trace store rooted at a directory (caller menentukan root;
+ * extension memakai <XDG_DATA_HOME|~/.local/share>/mc-evolnes/traces/<project>-<hash>).
  *
  * Layout per run:
  *   <root>/<runId>/run.json        — RunEnvelope (rewritten atomically exactly once at finalize)

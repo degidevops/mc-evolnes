@@ -117,3 +117,18 @@ test("finalize is idempotent across settled then shutdown-crash", () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("default onError never throws and writes errors.log inside rootDir", () => {
+  const root = freshRoot();
+  try {
+    const rec = new TraceRecorder({ rootDir: root });
+    begin(rec);
+    rec.finalize("settled");
+    // appendEvent setelah finalize harus gagal di dalam recorder tanpa melempar
+    rec.recordToolCall("bash", "t1", { command: "true" });
+    const log = readFileSync(join(root, "errors.log"), "utf8");
+    assert.ok(log.length > 0);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
