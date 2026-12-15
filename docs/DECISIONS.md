@@ -86,6 +86,8 @@ Status: **Accepted** = keputusan pengguna/inti; **Baseline** = keputusan kerja y
 - Satu weighted score/self-report/judge umum sebagai gate tunggal.
 - Protected core yang dapat mengubah dirinya sendiri atau berbagi writable store dengan kandidat.
 
+| D-057 | Accepted (infra fix; BUKAN promotion) | 2026-12-15: command verifier mewarisi `NODE_TEST_CONTEXT`/`NODE_TEST_*` dari parent saat dijalankan di bawah `node --test`, sehingga child `node --test` menganggap dirinya rekursif dan MELEWATI eksekusi suite dengan exit 0 — negative control jadi tampak pass (false-pass). Fix: `childEnv()` di `src/verify/verifiers.ts` men-strip semua env `NODE_TEST_*` + set `CI=1` untuk command verifier (tidak mengubah apa pun di jalur non-test-runner). Ditemukan saat 2 test multi-artifact gagal di bawah `npm test` tetapi lulus via CLI — bukti bahwa env bocor memalsukan hasil, bukan kebetulan. Juga: multi-file artifact support di runner (`expectedOutcome.artifacts` + `artifactRefs` di task.json; `overwriteFromTaskRoot`); task baru `dev-debug-orders` (3 bug tersembunyi, ~2x lebih sulit dari bugfix dev lain); benchmark payload JS di-ignore dari eslint (CommonJS, dieksekusi di temp workspace, bukan repo TS); lint bersih, 113/113 test pass. D-055/D-056 tidak terpengaruh retroaktif: replay production selalu via CLI (bukan di bawah `node --test`). | Verifier tidak boleh bergantung pada bersih-tidaknya env pemanggil; temuan ini membenarkan keraguan terhadap baseline `node --test` bersarang. |
+
 ## Open owner decisions
 
 - **LICENSE source code dan lisensi dataset/export** belum dipilih. Jangan mengarang copyright/license grant; harus diputuskan pemilik project sebelum distribusi yang relevan.

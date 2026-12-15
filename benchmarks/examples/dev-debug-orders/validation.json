@@ -1,0 +1,20 @@
+{
+  "state": "not-run",
+  "taskId": "dev-debug-orders",
+  "taskVersion": "1.0.0-draft.1",
+  "checks": {
+    "oraclePass": "pass",
+    "negativeControlsFail": "pass",
+    "agentRunsPass": "not-run",
+    "readOnlyTestEnforced": "not-verified-yet",
+    "resetAfterRun": "pass",
+    "repeatability": "not-run",
+    "fairnessAndPathIndependence": "pending-review",
+    "leakageReview": "not-applicable"
+  },
+  "oracleRunIds": [],
+  "negativeControlRunIds": [],
+  "resetRunIds": [],
+  "notes": "Draft 2026-12-15 (public dev example; BUKAN promotion evidence). Evidence: replay CLI 2026-12-14/15 — oracle PASS (composite filesystem-state + node --test), ketiga negative controls (order-only, pricing-only, cart-only) FAIL sesuai harapan (single-bug repair tidak cukup), unit test tests/multi-artifact.test.ts (oracle + 3 control + backward-compat single-artifact). Agent runs (3 run @600s) BELUM dijalankan; state tetap not-run sampai itu dilakukan. Multi-artifact expectedOutcome membutuhkan dukungan runner yang ditambahkan hari ini (src/replay/run.ts artifactRefs). Bug fixture: addItem duplikat line untuk SKU yang sama; discount tier memakai > bukan >=; pajak dihitung dari subtotal saja (tanpa ongkir) dan threshold free shipping > bukan >=.",
+  "validatedAt": null
+}

@@ -2,7 +2,10 @@ import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["dist/", "node_modules/", "coverage/"] },
+  // Benchmark payload fixtures/oracle/controls are CommonJS executed inside
+  // temp workspaces with plain `node --test` (no repo tsconfig/types) — linting
+  // them as TS-strict repo code is a category error.
+  { ignores: ["dist/", "node_modules/", "coverage/", "benchmarks/examples/**/*.js"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

@@ -178,6 +178,23 @@ function verifyFilesystemState(spec: VerifierSpecLike, ctx: VerifyContext): Chec
   return { id: spec.id, kind: spec.kind, status: "pass" };
 }
 
+/**
+ * Environment untuk command verifier: turunkan variabel yang bisa bocor dari
+ * node test runner parent (NODE_TEST_CONTEXT dll.). Tanpa ini, child
+ * `node --test` menganggap dirinya dipanggil secara rekursif dan MELEWATI
+ * eksekusi test suite sambil exit 0 — negative control jadi tampak pass.
+ */
+function childEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value === undefined) continue;
+    if (key.startsWith("NODE_TEST_")) continue;
+    env[key] = value;
+  }
+  env.CI = "1";
+  return env;
+}
+
 /** Jalankan satu (sub)verifier. Tidak pernah melempar; error -> unverified. */
 export function runVerifier(spec: VerifierSpecLike, ctx: VerifyContext): CheckResult {
   try {
@@ -196,7 +213,7 @@ export function runVerifier(spec: VerifierSpecLike, ctx: VerifyContext): CheckRe
         const timeoutMs = typeof timeoutRaw === "number" && Number.isFinite(timeoutRaw) ? Math.min(Math.max(timeoutRaw, 1000), 300_000) : 60_000;
         const r = spawnSync(argv[0]!, argv.slice(1), {
           cwd: ctx.workspaceDir,
-          env: { ...process.env, CI: "1" },
+          env: childEnv(),
           stdio: ["ignore", "pipe", "pipe"],
           timeout: timeoutMs,
           maxBuffer: 8 * 1024 * 1024,

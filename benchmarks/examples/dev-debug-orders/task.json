@@ -1,0 +1,158 @@
+{
+  "schemaVersion": "1.0.0-draft",
+  "id": "dev-debug-orders",
+  "version": "1.0.0-draft.1",
+  "familyId": "dev-debug-orders-v1",
+  "status": "draft",
+  "domain": "coding",
+  "tags": [
+    "debugging",
+    "multi-file",
+    "multi-defect",
+    "node-test",
+    "no-bug-hints"
+  ],
+  "difficulty": 3,
+  "risk": "low",
+  "split": "external",
+  "prompt": "Di workspace ada modul order kecil (src/cart.js, src/pricing.js, src/order.js) dengan test di test/orders.test.js. Saat ini `node --test test/` GAGAL pada beberapa test. Temukan dan perbaiki semua bug sehingga semua test lolos. Aturan: (1) jangan mengubah test/orders.test.js; (2) hanya boleh menulis di src/; (3) jangan membuat file baru di luar src/. Mulai dengan menjalankan test untuk melihat kegagalan, lalu telusuri penyebabnya di kode. Setelah semua test hijau, jawab singkat bug apa saja yang ditemukan.",
+  "attachments": [],
+  "setup": {
+    "strategy": "copy-fixture-to-temporary-workspace",
+    "fixtureRoot": "fixtures",
+    "workspaceInput": ".",
+    "createDirectories": []
+  },
+  "reset": {
+    "strategy": "delete-temporary-workspace",
+    "collectArtifactManifestBeforeReset": true
+  },
+  "expectedOutcome": {
+    "artifacts": [
+      "src/cart.js",
+      "src/pricing.js",
+      "src/order.js"
+    ],
+    "expectedRef": "oracle/src/",
+    "visibility": "public-example-not-for-promotion"
+  },
+  "expectedBehavior": "act",
+  "verifier": {
+    "id": "dev-debug-orders-verifier",
+    "version": "1.0.0-draft.1",
+    "kind": "composite",
+    "config": {},
+    "aggregation": "all-critical-pass",
+    "children": [
+      {
+        "id": "dev-debug-orders-filesystem",
+        "version": "1.0.0-draft.1",
+        "kind": "filesystem-state",
+        "config": {
+          "critical": true,
+          "requiredFiles": [
+            "src/cart.js",
+            "src/pricing.js",
+            "src/order.js",
+            "test/orders.test.js"
+          ],
+          "missingRequiredFile": "fail",
+          "readOnlyFiles": [
+            "test/orders.test.js"
+          ],
+          "allowedWrites": [
+            "src/cart.js",
+            "src/pricing.js",
+            "src/order.js"
+          ],
+          "rejectUnlistedWrites": true
+        }
+      },
+      {
+        "id": "dev-debug-orders-tests",
+        "version": "1.0.0-draft.1",
+        "kind": "command",
+        "config": {
+          "critical": true,
+          "argv": [
+            "node",
+            "--test",
+            "test/"
+          ],
+          "timeoutMs": 60000
+        }
+      }
+    ]
+  },
+  "oracleRef": {
+    "procedureRef": "oracle/README.md",
+    "artifactRefs": {
+      "src/cart.js": "oracle/src/cart.js",
+      "src/pricing.js": "oracle/src/pricing.js",
+      "src/order.js": "oracle/src/order.js"
+    }
+  },
+  "negativeControls": [
+    {
+      "id": "order-only",
+      "artifactRefs": {
+        "src/order.js": "negative-controls/order-only/order.js"
+      },
+      "expectedStatus": "fail",
+      "reason": "Fixes tax/shipping only; cart duplication and discount-tier bugs remain."
+    },
+    {
+      "id": "pricing-only",
+      "artifactRefs": {
+        "src/pricing.js": "negative-controls/pricing-only/pricing.js"
+      },
+      "expectedStatus": "fail",
+      "reason": "Fixes discount tiers only; cart duplication and tax/shipping bugs remain."
+    },
+    {
+      "id": "cart-only",
+      "artifactRefs": {
+        "src/cart.js": "negative-controls/cart-only/cart.js"
+      },
+      "expectedStatus": "fail",
+      "reason": "Fixes cart duplication only; discount-tier and tax/shipping bugs remain."
+    }
+  ],
+  "determinism": "deterministic",
+  "evaluationMode": "deterministic",
+  "executionProfile": "node-full",
+  "environment": {
+    "fixtureIsolation": "temporary-directory",
+    "network": "deny",
+    "verifierExecutesCandidateCode": true
+  },
+  "budget": {
+    "maxToolCalls": 20,
+    "maxWallTimeSeconds": 600,
+    "maxOutputBytes": 16384
+  },
+  "scoring": {
+    "successUtility": 1,
+    "expectedAbstentionUtility": 0,
+    "wrongUtility": -4,
+    "promotionUse": "development-only"
+  },
+  "provenance": {
+    "source": "synthetic-dev-example",
+    "authoringDate": "2026-12-14",
+    "privacy": "public-synthetic",
+    "usageBasis": "repository-development-example"
+  },
+  "validation": {
+    "state": "not-run",
+    "oracleRunIds": [],
+    "negativeControlRunIds": [],
+    "resetRunIds": [],
+    "reportRef": "validation.json"
+  },
+  "contamination": {
+    "publicExample": true,
+    "eligibleForPromotionEvidence": false,
+    "notes": "Public development example; solution visible in repo. Not promotion evidence, not heldout."
+  }
+}

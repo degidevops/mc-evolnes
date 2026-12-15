@@ -110,7 +110,7 @@ test("expandTaskPaths: satu path, glob, dan tanpa hasil", () => {
   assert.equal(single.length, 1);
   assert.ok(single[0]!.endsWith(join("files-001", "task.json")));
   const many = expandTaskPaths("benchmarks/examples/*/task.json");
-  assert.equal(many.length, 5);
+  assert.equal(many.length, 6);
   for (const p of many) assert.ok(p.endsWith("task.json"));
   assert.ok(many.some((p) => p.includes("dev-bugfix-intervals")));
   assert.ok(many.some((p) => p.includes("dev-bugfix-csv-escape")));

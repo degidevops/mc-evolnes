@@ -24,6 +24,11 @@ function writeArtifact(root: string, relPath: string, content: Buffer): void {
   _writeFileSync(dest, content);
 }
 
+/** Overwrite satu file di workspace dengan isi dari task root (untuk multi-artifact oracle/control). */
+function overwriteFromTaskRoot(taskRoot: string, wsRoot: string, ref: string, relPath: string): void {
+  writeArtifact(wsRoot, relPath, readFileSync(join(taskRoot, ref)));
+}
+
 export type ReplayMode = "agent" | "oracle" | "negative-control";
 
 export interface ReplayOptions {
@@ -148,21 +153,31 @@ export async function runReplayTask(opts: ReplayOptions): Promise<EvidenceReport
   const maxOutput = opts.maxOutputBytes ?? 8192;
 
   const taskRaw = task as unknown as {
-    expectedOutcome?: { artifact?: string };
-    oracleRef?: { artifactRef?: string };
-    negativeControls?: Array<{ id: string; artifactRef: string; expectedStatus: string }>;
+    expectedOutcome?: { artifact?: string; artifacts?: string[] };
+    oracleRef?: { artifactRef?: string; artifactRefs?: Record<string, string> };
+    negativeControls?: Array<{ id: string; artifactRef?: string; artifactRefs?: Record<string, string>; expectedStatus: string }>;
   };
   const artifactRel = taskRaw.expectedOutcome?.artifact;
-  if (!artifactRel) throw new Error("task.json missing expectedOutcome.artifact");
+  const artifactRels = taskRaw.expectedOutcome?.artifacts;
+  if (!artifactRel && !(artifactRels && artifactRels.length > 0)) {
+    throw new Error("task.json missing expectedOutcome.artifact (atau .artifacts)");
+  }
 
   // Fase 1: workspace hanya berisi fixture. Snapshot = "sebelum".
   const ws = prepareWorkspace(task);
   const beforeManifest = snapshotWorkspace(ws.root);
 
   if (opts.mode === "oracle") {
-    const ref = taskRaw.oracleRef?.artifactRef;
-    if (!ref) throw new Error("task.json missing oracleRef.artifactRef");
-    writeArtifact(ws.root, artifactRel, readFileSync(join(task.taskRoot, ref)));
+    const refs = taskRaw.oracleRef?.artifactRefs;
+    if (refs) {
+      for (const [relPath, ref] of Object.entries(refs)) {
+        overwriteFromTaskRoot(task.taskRoot, ws.root, ref, relPath);
+      }
+    } else {
+      const ref = taskRaw.oracleRef?.artifactRef;
+      if (!ref || !artifactRel) throw new Error("task.json missing oracleRef.artifactRef");
+      writeArtifact(ws.root, artifactRel, readFileSync(join(task.taskRoot, ref)));
+    }
   } else if (opts.mode === "negative-control") {
     const controlId = opts.controlId;
     const control = taskRaw.negativeControls?.find((c) => !controlId || c.id === controlId);
@@ -171,7 +186,14 @@ export async function runReplayTask(opts: ReplayOptions): Promise<EvidenceReport
       throw new Error(`negative control not found${controlId ? `: ${controlId}` : ""}`);
     }
     notes.push(`negative control: ${control.id}`);
-    writeArtifact(ws.root, artifactRel, readFileSync(join(task.taskRoot, control.artifactRef)));
+    if (control.artifactRefs) {
+      for (const [relPath, ref] of Object.entries(control.artifactRefs)) {
+        overwriteFromTaskRoot(task.taskRoot, ws.root, ref, relPath);
+      }
+    } else {
+      if (!control.artifactRef || !artifactRel) throw new Error("negative control missing artifactRef");
+      writeArtifact(ws.root, artifactRel, readFileSync(join(task.taskRoot, control.artifactRef)));
+    }
   }
 
   let agent: AgentOutcome | undefined;
